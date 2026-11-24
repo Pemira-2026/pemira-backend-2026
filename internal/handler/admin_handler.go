@@ -2,6 +2,7 @@ package handler
 
 import (
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"pemira-backend/internal/repository"
 	"pemira-backend/internal/service"
 	"pemira-backend/pkg/redis"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +24,7 @@ type AdminHandler struct {
 	auditRepo    repository.AuditRepository
 	redisService *redis.RedisService
 	cfg          *config.Config
+	voterService service.VoterService
 }
 
 func NewAdminHandler(
@@ -30,6 +33,7 @@ func NewAdminHandler(
 	auditRepo repository.AuditRepository,
 	redisService *redis.RedisService,
 	cfg *config.Config,
+	voterService service.VoterService,
 ) *AdminHandler {
 	return &AdminHandler{
 		voterRepo:    voterRepo,
@@ -37,6 +41,7 @@ func NewAdminHandler(
 		auditRepo:    auditRepo,
 		redisService: redisService,
 		cfg:          cfg,
+		voterService: voterService,
 	}
 }
 
@@ -301,4 +306,139 @@ func actorFromContext(c *gin.Context) (string, string) {
 		}
 	}
 	return "unknown", "unknown"
+}
+
+// --- DPT & User Management Handlers ---
+
+func (h *AdminHandler) ListVoters(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	search := c.Query("search")
+	status := c.Query("status")
+
+	voters, total, err := h.voterService.ListVoters(page, limit, search, status)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"voters": voters,
+		"total":  total,
+		"page":   page,
+		"limit":  limit,
+	})
+}
+
+func (h *AdminHandler) GetDptStats(c *gin.Context) {
+	stats, err := h.voterService.GetStats()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, stats)
+}
+
+func (h *AdminHandler) CreateVoter(c *gin.Context) {
+	var req service.CreateVoterRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Format data tidak valid: " + err.Error()})
+		return
+	}
+
+	voter, err := h.voterService.CreateVoter(req)
+	if err != nil {
+		if errors.Is(err, service.ErrDuplicateNIM) || errors.Is(err, service.ErrDuplicateEmail) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "Pemilih berhasil didaftarkan ke DPT",
+		"voter":   voter,
+	})
+}
+
+func (h *AdminHandler) BatchImportVoters(c *gin.Context) {
+	file, err := c.FormFile("file")
+	if err == nil {
+		f, err := file.Open()
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Gagal membuka file: " + err.Error()})
+			return
+		}
+		defer f.Close()
+
+		result, err := h.voterService.BatchImportCSV(f)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, result)
+		return
+	}
+
+	var req struct {
+		Voters []service.CreateVoterRequest `json:"voters"`
+	}
+	if err := c.ShouldBindJSON(&req); err == nil && len(req.Voters) > 0 {
+		result, err := h.voterService.BatchImportJSON(req.Voters)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, result)
+		return
+	}
+
+	c.JSON(http.StatusBadRequest, gin.H{"error": "Harap unggah file CSV ('file') atau kirim JSON 'voters'"})
+}
+
+func (h *AdminHandler) UpdateVoter(c *gin.Context) {
+	id := c.Param("id")
+	var req service.UpdateVoterRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	voter, err := h.voterService.UpdateVoter(id, req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Data pemilih berhasil diperbarui", "voter": voter})
+}
+
+func (h *AdminHandler) DeleteVoter(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.voterService.DeleteVoter(id); err != nil {
+		if errors.Is(err, service.ErrVoterAlreadyVoted) {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Pemilih berhasil dihapus dari DPT"})
+}
+
+func (h *AdminHandler) ResendNotification(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.voterService.ResendNotification(id); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Antrean pengiriman ulang email notifikasi telah dijadwalkan"})
+}
+
+func (h *AdminHandler) ResendAllPending(c *gin.Context) {
+	if err := h.voterService.ResendAllPending(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Batch pengiriman ulang antrean notifikasi telah dimulai"})
 }

@@ -12,6 +12,8 @@ contains real credentials or domains; all values marked `CHANGEME` or
 ```
 deploy/
 ├── DEPLOYMENT_RUNBOOK.md        step-by-step production deployment + election day
+├── HANDOFF_RAFFI.md             VPS handoff checklist and operator instructions
+├── CATATAN_SEBELUM_SETUP_RAFFI.md  briefing wajib sebelum deployment
 ├── BACKUP_RESTORE.md            backup policy, encryption, restore drill
 ├── MONITORING.md                metrics, Prometheus/Grafana, alert response
 ├── EVIDENCE_TEMPLATE.md         fill per environment; signed go-live evidence
@@ -22,6 +24,7 @@ deploy/
 ├── systemd/                     API unit + nightly backup timer
 ├── scripts/
 │   ├── preflight.sh             blocking production env checks
+│   ├── vps-preflight.sh         VPS-specific deployment gate
 │   ├── migrate.sh               ordered SQL migrations + schema_migrations
 │   ├── backup-postgres.sh       encrypted, checksummed, offsite-capable
 │   ├── restore-postgres.sh      destructive restore (requires --yes)
