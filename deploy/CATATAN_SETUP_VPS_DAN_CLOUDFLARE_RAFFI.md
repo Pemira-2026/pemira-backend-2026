@@ -11,12 +11,18 @@
 * **OS:** Ubuntu 24.04 LTS
 * **IP Address:** `139.190.108.88`
 * **SSH / Console Username:** `pemira`
-* **SSH / Console Password:** `pemira-2026-secure`
+* **Autentikasi SSH:** **SSH Key only** (`PasswordAuthentication no`; key `aurakha-pemira-2026` & `stis@Raffic` terdaftar di `~/.ssh/authorized_keys`).
 
-### Perintah Login Awal:
+### Perintah Login SSH:
 ```bash
 ssh pemira@139.190.108.88
-# Masukkan password: pemira-2026-secure
+```
+
+### Akses Admin Console (SSH Port Forwarding — Tidak Publik):
+Panel admin (`pemira-admin`) tidak diekspos ke domain publik. Akses hanya lewat terowongan SSH:
+```bash
+ssh -N -L 5174:127.0.0.1:5174 pemira@139.190.108.88
+# Lalu buka di browser: http://localhost:5174
 ```
 
 ---
@@ -44,11 +50,9 @@ Kita **tidak akan membuka port 80 / 443 VPS ke internet publik**. Sebagai gantin
    - Salin dan simpan token tersebut di tempat aman untuk dipakai nanti saat VPS aktif.
 
 4. **Atur Routing Domain (Public Hostname)**
-   - Di tab **Public Hostname** pada tunnel yang baru dibuat, klik **Add a public hostname**:
-     - **Subdomain:** misal `api` (sehingga menjadi `api.domainpemira.ac.id`)
-     - **Domain:** pilih domain pemira yang terdaftar
-     - **Service Type:** `HTTP`
-     - **URL:** `localhost:8080` (port aplikasi backend Go kita)
+   - Di tab **Public Hostname** pada tunnel yang baru dibuat, klik **Add a public hostname** untuk 2 domain publik (admin tetap di `127.0.0.1:5174` via SSH tunnel):
+     - `pemira.pnj.ac.id` -> **Service Type:** `HTTP`, **URL:** `http://127.0.0.1:8081`
+     - `api.pemira.pnj.ac.id` -> **Service Type:** `HTTP`, **URL:** `http://127.0.0.1:8081`
    - Klik **Save Hostname**.
 
 ---

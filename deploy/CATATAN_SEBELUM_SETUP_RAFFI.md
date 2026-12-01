@@ -65,19 +65,18 @@ Sebelum setup, siapkan atau konfirmasi:
 
 ## 5. Domain dan DNS
 
-Harus ada domain yang jelas untuk tiga layanan berikut:
+Harus ada domain publik untuk dua layanan berikut, sedangkan admin console diakses privat lewat SSH tunnel:
 
-- Domain voter/frontend: `pemira.<DOMAIN_KAMPUS>`
-- Domain admin: `admin.pemira.<DOMAIN_KAMPUS>`
-- Domain API: `api.pemira.<DOMAIN_KAMPUS>`
+- Domain voter/frontend: `pemira.pnj.ac.id`
+- Domain API: `api.pemira.pnj.ac.id`
+- Admin console (privat, SSH port-forward saja): `http://localhost:5174` (`127.0.0.1:5174` di VPS)
 
 Pastikan:
 
-- DNS A/AAAA record mengarah ke VPS yang benar.
-- Domain API dapat digunakan pada Google OAuth redirect URI.
-- Domain frontend dan admin dimasukkan ke konfigurasi CORS.
-- TLS certificate tersedia untuk domain yang digunakan.
-- Tidak ada URL production yang masih memakai `localhost` atau `127.0.0.1`.
+- DNS / Cloudflare Tunnel mengarah ke VPS (`127.0.0.1:8081`) dengan benar.
+- Domain API (`https://api.pemira.pnj.ac.id/api/v1/auth/google/callback`) terdaftar pada Google OAuth redirect URI.
+- `VOTER_FRONTEND_URL=https://pemira.pnj.ac.id` dan `ADMIN_FRONTEND_URL=http://localhost:5174` masuk konfigurasi CORS.
+- `VOTER_FRONTEND_URL`, `GOOGLE_REDIRECT_URL`, dan `DATABASE_URL` tidak memakai `localhost` atau `127.0.0.1`.
 
 ## 6. Secret dan kredensial production
 

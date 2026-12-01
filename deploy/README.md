@@ -19,7 +19,7 @@ deploy/
 ├── EVIDENCE_TEMPLATE.md         fill per environment; signed go-live evidence
 ├── docker-compose.production.yml
 ├── nginx/
-│   ├── pemira.conf              Cloudflare Tunnel proxy, security headers, edge rate limits
+│   ├── pemira.conf              Cloudflare Tunnel proxy, SSH-tunneled admin (:5174), security headers, edge rate limits
 │   └── snippets/                headers, proxy params, TLS hardening
 ├── systemd/                     API unit + nightly backup timer
 ├── scripts/

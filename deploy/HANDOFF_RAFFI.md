@@ -39,20 +39,25 @@ Validasi lokal terakhir:
 - **OS:** Ubuntu 24.04 LTS
 - **IP VPS:** `139.190.108.88`
 - **SSH/Console User:** `pemira`
-- **SSH/Console Password:** `pemira-2026-secure`
+- **Autentikasi SSH:** **SSH Key only** (`PasswordAuthentication no`; key `aurakha-pemira-2026` & `stis@Raffic` sudah terdaftar).
 - **Login Command:**
   ```bash
   ssh pemira@139.190.108.88
+  ```
+- **Akses Admin Console (SSH Port Forwarding — tidak diekspos ke publik):**
+  ```bash
+  ssh -N -L 5174:127.0.0.1:5174 pemira@139.190.108.88
+  # Buka di browser: http://localhost:5174
   ```
 
 ## Data yang harus disiapkan sebelum setup
 
 Isi nilai nyata berikut melalui secret manager atau file `.env.production` di VPS dengan permission `600`:
 
-1. Domain voter, admin, dan API.
+1. Domain publik voter (`pemira.pnj.ac.id`) dan API (`api.pemira.pnj.ac.id`); admin diakses privat lewat SSH tunnel (`http://localhost:5174`).
 2. IP/hostname VPS dan akses SSH.
-3. DNS A/AAAA record untuk domain-domain tersebut.
-4. TLS certificate dan private key.
+3. DNS/Cloudflare Tunnel untuk `pemira.pnj.ac.id` dan `api.pemira.pnj.ac.id`.
+4. Konfigurasi Cloudflare Tunnel (`127.0.0.1:8081`); port 80/443 VPS tetap tertutup.
 5. PostgreSQL production: host, port, database, user, password, dan SSL mode.
 6. Redis production: host, port, password.
 7. Google OAuth client ID/secret dan redirect URI yang sama persis dengan domain API.

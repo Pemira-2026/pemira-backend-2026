@@ -15,11 +15,11 @@ ufw default allow outgoing
 ufw allow "${SSH_PORT}/tcp" comment 'SSH admin'
 
 # HTTP/HTTPS (80/443), PostgreSQL (5432), Redis (6379), API (8080),
-# Nginx tunnel loopback (8081), and Prometheus (9090) must NEVER be opened
+# Nginx tunnel/admin loopback (8081, 5174), and Prometheus (9090) must NEVER be opened
 # to the public internet.
 
 ufw --force enable
 ufw status verbose
 
 echo "UFW Cloudflare-Tunnel baseline applied. Verify only loopback/private listeners exist:"
-echo "  ss -lntp | grep -E ':(80|443|5432|6379|8080|8081|9090)'"
+echo "  ss -lntp | grep -E ':(80|443|5174|5432|6379|8080|8081|9090)'"

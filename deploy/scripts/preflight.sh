@@ -26,9 +26,10 @@ esac
 if grep -q 'CHANGEME' "$ENV_FILE"; then
   fail "env file still contains CHANGEME placeholders"
 fi
-# Only URL-valued keys must be real hosts. TRUSTED_PROXIES legitimately contains
-# 127.0.0.1 for a loopback reverse proxy.
-if grep -E '^(DATABASE_URL|GOOGLE_REDIRECT_URL|VOTER_FRONTEND_URL|ADMIN_FRONTEND_URL|TURNSTILE_VERIFY_URL)=' "$ENV_FILE" \
+# Only URL-valued public/external keys must be real hosts. TRUSTED_PROXIES
+# legitimately contains 127.0.0.1 for a loopback reverse proxy, and
+# ADMIN_FRONTEND_URL uses http://localhost:5174 over SSH port forwarding.
+if grep -E '^(DATABASE_URL|GOOGLE_REDIRECT_URL|VOTER_FRONTEND_URL|TURNSTILE_VERIFY_URL)=' "$ENV_FILE" \
      | grep -Eq 'localhost|127\.0\.0\.1'; then
   fail "a production URL still points at localhost; use the real domain"
 fi
