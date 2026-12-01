@@ -1,15 +1,15 @@
 # ==============================================================================
-# PEMIRA 2026 - PRODUCTION STACK (single-host reference)
+# PEMIRA 2026 - PRODUCTION STACK (Cloudflare Tunnel + single-host reference)
 # ==============================================================================
-# Usage (from the deploy/ directory):
-#   cp ../.env.production.example .env.production   # fill it
+# Usage (from the deploy/ directory, or pass -f deploy/docker-compose.production.yml):
+#   cp ../.env.production.example .env.production   # fill all CHANGEME values
+#   chmod 600 .env.production
 #   docker compose -f docker-compose.production.yml --env-file .env.production up -d --build
 #
-# Placeholders:
-#   PEMIRA_DOMAIN      voter site domain, e.g. pemira.example.ac.id
-#   ADMIN_DOMAIN       admin console domain, e.g. admin.pemira.example.ac.id
-#   API_DOMAIN         API domain, e.g. api.pemira.example.ac.id
-#   TLS_CERT_PATH / TLS_KEY_PATH  host paths to fullchain.pem / privkey.pem
+# Domains (fronted by Cloudflare Tunnel -> 127.0.0.1:8081 -> nginx:80):
+#   pemira.pnj.ac.id         voter site
+#   admin.pemira.pnj.ac.id   admin console (protected by Cloudflare Access)
+#   api.pemira.pnj.ac.id     Go API backend
 # ==============================================================================
 
 # Deterministic container names so backup/restore scripts and runbooks can
@@ -35,6 +35,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
     # Never publish 5432 publicly. Backups run via docker exec from deploy/scripts.
 
   redis:
@@ -60,6 +64,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 640m
 
   api:
     build:
@@ -101,6 +109,10 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1024m
     logging:
       driver: json-file
       options:
@@ -113,20 +125,27 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+    # Bound strictly to loopback for cloudflared on the host; 80/443 stay closed publicly.
     ports:
-      - "80:80"
-      - "443:443"
+      - "127.0.0.1:8081:80"
     volumes:
       - ./nginx/pemira.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/snippets:/etc/nginx/snippets:ro
-      - ${TLS_CERT_PATH:?set TLS_CERT_PATH}:/etc/nginx/tls/fullchain.pem:ro
-      - ${TLS_KEY_PATH:?set TLS_KEY_PATH}:/etc/nginx/tls/privkey.pem:ro
       - ${FRONTEND_DIST_PATH:?set FRONTEND_DIST_PATH}:/usr/share/nginx/html/voter:ro
       - ${ADMIN_DIST_PATH:?set ADMIN_DIST_PATH}:/usr/share/nginx/html/admin:ro
     networks:
       - internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header='Host: api.pemira.pnj.ac.id' http://127.0.0.1/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     security_opt:
       - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256m
     logging:
       driver: json-file
       options:
@@ -150,8 +169,12 @@ services:
       - promdata:/prometheus
     networks:
       - internal
-    expose:
-      - "9090"
+    ports:
+      - "127.0.0.1:9090:9090"
+    deploy:
+      resources:
+        limits:
+          memory: 384m
 
 networks:
   internal:

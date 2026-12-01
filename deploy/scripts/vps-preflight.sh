@@ -14,7 +14,7 @@ perm="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || echo unknown)"
 [ "$perm" = 600 ] || fail "$ENV_FILE permissions are $perm; expected 600"
 
 grep -q 'CHANGEME' "$ENV_FILE" && fail "$ENV_FILE still contains CHANGEME"
-for key in SERVER_ENV DATABASE_URL DB_DRIVER REDIS_HOST REDIS_PORT REDIS_PASSWORD JWT_SECRET RECEIPT_SECRET_KEY RECEIPT_SALT KPU_MASTER_SECRET BAWASLU_AUDIT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URL CAMPUS_EMAIL_DOMAIN TURNSTILE_SECRET_KEY VOTER_FRONTEND_URL ADMIN_FRONTEND_URL METRICS_TOKEN POSTGRES_PASSWORD TLS_CERT_PATH TLS_KEY_PATH FRONTEND_DIST_PATH ADMIN_DIST_PATH; do
+for key in SERVER_ENV DATABASE_URL DB_DRIVER REDIS_HOST REDIS_PORT REDIS_PASSWORD JWT_SECRET RECEIPT_SECRET_KEY RECEIPT_SALT KPU_MASTER_SECRET BAWASLU_AUDIT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URL CAMPUS_EMAIL_DOMAIN TURNSTILE_SECRET_KEY VOTER_FRONTEND_URL ADMIN_FRONTEND_URL METRICS_TOKEN POSTGRES_PASSWORD FRONTEND_DIST_PATH ADMIN_DIST_PATH; do
   grep -Eq "^${key}=.+" "$ENV_FILE" && pass "$key is set" || fail "$key is missing or empty"
 done
 
@@ -37,10 +37,16 @@ done
 
 docker compose -f "$ROOT_DIR/deploy/docker-compose.production.yml" --env-file "$ENV_FILE" config >/dev/null 2>&1 && pass 'docker compose config valid' || fail 'docker compose config invalid'
 
-cert="$(value TLS_CERT_PATH)"
-key="$(value TLS_KEY_PATH)"
-[ -f "$cert" ] && pass 'TLS certificate exists' || fail "TLS certificate missing: $cert"
-[ -f "$key" ] && pass 'TLS private key exists' || fail "TLS private key missing: $key"
+tls_mode="$(value TLS_TERMINATION || true)"
+tls_mode="${tls_mode:-cloudflare-tunnel}"
+if [ "$tls_mode" = "nginx" ]; then
+  cert="$(value TLS_CERT_PATH)"
+  key="$(value TLS_KEY_PATH)"
+  [ -n "$cert" ] && [ -f "$cert" ] && pass 'TLS certificate exists' || fail "TLS certificate missing: ${cert:-unset}"
+  [ -n "$key" ] && [ -f "$key" ] && pass 'TLS private key exists' || fail "TLS private key missing: ${key:-unset}"
+else
+  pass "TLS termination mode: ${tls_mode} (handled at Cloudflare Tunnel)"
+fi
 frontend="$(value FRONTEND_DIST_PATH)"
 admin="$(value ADMIN_DIST_PATH)"
 [ -d "$frontend" ] && pass 'voter frontend artifact exists' || fail "voter frontend artifact missing: $frontend"
