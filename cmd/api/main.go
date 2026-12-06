@@ -75,6 +75,8 @@ func main() {
 	metricsHandler := handler.NewMetricsHandler(metrics, cfg.MetricsToken)
 	rateLimiter := middleware.NewRateLimiter(redisService)
 
+	publicHandler := handler.NewPublicHandler(voterRepo)
+
 	// 9. Inisialisasi Router Gin
 	if cfg.ServerEnv == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -135,6 +137,12 @@ func main() {
 			boothRoutes.GET("/all-chairs", rateLimiter.Limit("booth-all-chairs", 120, time.Minute), candidateHandler.GetAllChairs)
 			boothRoutes.GET("/candidates", rateLimiter.Limit("booth-candidates", 120, time.Minute), middleware.AuthMiddleware(authService), candidateHandler.GetBoothCandidates)
 		}
+
+		// --- 2b. Statistik Publik (Papan Utama) ---
+		// Hitungan partisipasi real-time tanpa autentikasi. Hanya angka
+		// agregat (sudah memilih dari total DPT); perolehan suara per paslon
+		// tidak diekspos (tetap di /admin/tally di balik quorum KPU+Bawaslu).
+		v1.GET("/public/turnout", rateLimiter.Limit("public-turnout", 120, time.Minute), publicHandler.GetPublicTurnout)
 
 		// --- 3. Transaksi Surat Suara (Zero-Linkability) ---
 		voteRoutes := v1.Group("/vote")
