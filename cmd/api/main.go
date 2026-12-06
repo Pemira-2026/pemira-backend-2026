@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"pemira-backend/internal/config"
 	"pemira-backend/internal/database"
@@ -9,6 +10,7 @@ import (
 	"pemira-backend/internal/monitoring"
 	"pemira-backend/internal/repository"
 	"pemira-backend/internal/service"
+	"pemira-backend/internal/worker"
 	"pemira-backend/pkg/redis"
 	"time"
 
@@ -61,6 +63,12 @@ func main() {
 	auditRepo := repository.NewAuditRepository(db)
 
 	// 7. Inisialisasi Layanan Bisnis
+	emailSender := service.NewEmailSender(cfg)
+	emailWorker := worker.NewEmailWorker(cfg, voterRepo, emailSender)
+	emailWorker.Start(context.Background())
+	defer emailWorker.Stop()
+
+	voterService := service.NewVoterService(cfg, voterRepo, emailWorker)
 	authService := service.NewAuthService(voterRepo, redisService, cfg)
 	voteService := service.NewVoteService(db, voterRepo, ballotRepo, chairRepo, auditRepo, redisService, cfg)
 
@@ -68,7 +76,7 @@ func main() {
 	authHandler := handler.NewAuthHandler(authService, voterRepo, chairRepo, cfg)
 	voteHandler := handler.NewVoteHandler(voteService)
 	candidateHandler := handler.NewCandidateHandler(chairRepo, voterRepo, redisService)
-	adminHandler := handler.NewAdminHandler(voterRepo, ballotRepo, auditRepo, redisService, cfg)
+	adminHandler := handler.NewAdminHandler(voterRepo, ballotRepo, auditRepo, redisService, cfg, voterService)
 	healthHandler := handler.NewHealthHandler(db, redisService, cfg)
 
 	metrics := monitoring.NewMetrics()

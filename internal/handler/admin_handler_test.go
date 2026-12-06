@@ -55,7 +55,8 @@ func setupTestAdminHandler(t *testing.T) (*gorm.DB, *AdminHandler, *config.Confi
 	ballotRepo := repository.NewBallotRepository(db)
 	auditRepo := repository.NewAuditRepository(db)
 
-	handler := NewAdminHandler(voterRepo, ballotRepo, auditRepo, &redis.RedisService{Client: nil}, cfg)
+	voterService := service.NewVoterService(cfg, voterRepo, nil)
+	handler := NewAdminHandler(voterRepo, ballotRepo, auditRepo, &redis.RedisService{Client: nil}, cfg, voterService)
 	return db, handler, cfg, &eCfg
 }
 

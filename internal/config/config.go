@@ -57,6 +57,16 @@ type Config struct {
 	GoogleRedirectURL  string
 	CampusEmailDomain  string
 
+	// Email notifications configuration
+	EmailProvider        string // smtp | resend | mock
+	SMTPHost             string
+	SMTPPort             string
+	SMTPUser             string
+	SMTPPass             string
+	ResendAPIKey         string
+	EmailFrom            string
+	EmailRateLimitPerSec int
+
 	TurnstileSecretKey    string
 	EnableTurnstileVerify bool
 	TurnstileVerifyURL    string
@@ -164,6 +174,14 @@ func LoadConfig() (*Config, error) {
 		GoogleClientSecret:    getEnv("GOOGLE_CLIENT_SECRET", ""),
 		GoogleRedirectURL:     getEnv("GOOGLE_REDIRECT_URL", "http://localhost:8080/api/v1/auth/google/callback"),
 		CampusEmailDomain:     getEnv("CAMPUS_EMAIL_DOMAIN", "stu.pnj.ac.id"),
+		EmailProvider:        strings.ToLower(getEnv("EMAIL_PROVIDER", "smtp")),
+		SMTPHost:             getEnv("SMTP_HOST", ""),
+		SMTPPort:             getEnv("SMTP_PORT", "587"),
+		SMTPUser:             getEnv("SMTP_USER", ""),
+		SMTPPass:             getEnv("SMTP_PASS", ""),
+		ResendAPIKey:         getEnv("RESEND_API_KEY", ""),
+		EmailFrom:            getEnv("EMAIL_FROM", "Panitia Pemira <noreply@pemira.kampus.ac.id>"),
+		EmailRateLimitPerSec: getEnvInt("EMAIL_RATE_LIMIT_PER_SEC", 5),
 		TurnstileSecretKey:    getEnv("TURNSTILE_SECRET_KEY", ""),
 		EnableTurnstileVerify: turnstileVerify,
 		TurnstileVerifyURL:    getEnv("TURNSTILE_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),

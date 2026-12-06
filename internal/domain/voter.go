@@ -15,6 +15,8 @@ type Voter struct {
 	Generation  int        `gorm:"not null" json:"generation"`
 	Role        string     `gorm:"type:varchar(20);not null;default:'voter'" json:"role"` // 'voter', 'admin', 'kpu', 'bawaslu'
 	HasVoted    bool       `gorm:"not null;default:false;index" json:"hasVoted"`
+	NotifyStatus string    `gorm:"type:varchar(20);not null;default:'pending';index" json:"notifyStatus"`
+	NotifiedAt  *time.Time `json:"notifiedAt,omitempty"`
 	VotedAt     *time.Time `json:"votedAt,omitempty"`
 	ReceiptHash *string    `gorm:"type:varchar(64)" json:"receiptHash,omitempty"` // HMAC-SHA256 hash bukti coblos
 	CreatedAt   time.Time  `json:"createdAt"`

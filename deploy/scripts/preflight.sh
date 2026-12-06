@@ -8,6 +8,7 @@
 set -uo pipefail
 
 ENV_FILE="${1:-.env.production}"
+DEPLOY_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 failures=0
 
 fail() { echo "FAIL: $*"; failures=$((failures + 1)); }
@@ -25,9 +26,10 @@ esac
 if grep -q 'CHANGEME' "$ENV_FILE"; then
   fail "env file still contains CHANGEME placeholders"
 fi
-# Only URL-valued keys must be real hosts. TRUSTED_PROXIES legitimately contains
-# 127.0.0.1 for a loopback reverse proxy.
-if grep -E '^(DATABASE_URL|GOOGLE_REDIRECT_URL|VOTER_FRONTEND_URL|ADMIN_FRONTEND_URL|TURNSTILE_VERIFY_URL)=' "$ENV_FILE" \
+# Only URL-valued public/external keys must be real hosts. TRUSTED_PROXIES
+# legitimately contains 127.0.0.1 for a loopback reverse proxy, and
+# ADMIN_FRONTEND_URL uses http://localhost:5174 over SSH port forwarding.
+if grep -E '^(DATABASE_URL|GOOGLE_REDIRECT_URL|VOTER_FRONTEND_URL|TURNSTILE_VERIFY_URL)=' "$ENV_FILE" \
      | grep -Eq 'localhost|127\.0\.0\.1'; then
   fail "a production URL still points at localhost; use the real domain"
 fi
@@ -36,7 +38,7 @@ if grep -Eq '1x00000000000000000000AA|1x0000000000000000000000000000000AA|2x0000
   fail "Cloudflare Turnstile test key detected"
 fi
 
-required=(SERVER_ENV JWT_SECRET RECEIPT_SECRET_KEY RECEIPT_SALT KPU_MASTER_SECRET BAWASLU_AUDIT_SECRET REDIS_PASSWORD METRICS_TOKEN VOTER_FRONTEND_URL ADMIN_FRONTEND_URL DATABASE_URL POSTGRES_PASSWORD TLS_CERT_PATH TLS_KEY_PATH FRONTEND_DIST_PATH ADMIN_DIST_PATH)
+required=(SERVER_ENV JWT_SECRET RECEIPT_SECRET_KEY RECEIPT_SALT KPU_MASTER_SECRET BAWASLU_AUDIT_SECRET REDIS_PASSWORD METRICS_TOKEN VOTER_FRONTEND_URL ADMIN_FRONTEND_URL DATABASE_URL POSTGRES_PASSWORD FRONTEND_DIST_PATH ADMIN_DIST_PATH)
 for key in "${required[@]}"; do
   if grep -Eq "^${key}=.+" "$ENV_FILE"; then
     pass "${key} is set"
@@ -57,10 +59,23 @@ for key in JWT_SECRET RECEIPT_SECRET_KEY RECEIPT_SALT KPU_MASTER_SECRET BAWASLU_
   fi
 done
 
-if [ -f "$(env_value TLS_CERT_PATH)" ] && [ -f "$(env_value TLS_KEY_PATH)" ]; then
-  pass "TLS certificate files present"
+tls_mode="$(env_value TLS_TERMINATION || true)"
+tls_mode="${tls_mode:-cloudflare-tunnel}"
+if [ "$tls_mode" = "nginx" ]; then
+  for key in TLS_CERT_PATH TLS_KEY_PATH; do
+    if grep -Eq "^${key}=.+" "$ENV_FILE"; then
+      pass "${key} is set"
+    else
+      fail "${key} is missing or empty (TLS_TERMINATION=nginx)"
+    fi
+  done
+  if [ -f "$(env_value TLS_CERT_PATH)" ] && [ -f "$(env_value TLS_KEY_PATH)" ]; then
+    pass "TLS certificate files present"
+  else
+    warn "TLS cert/key files not found on this host (expected when preflighting elsewhere)"
+  fi
 else
-  warn "TLS cert/key files not found on this host (expected when preflighting elsewhere)"
+  pass "TLS termination mode: ${tls_mode} (local nginx TLS certs not required)"
 fi
 if [ -d "$(env_value FRONTEND_DIST_PATH)" ] && [ -d "$(env_value ADMIN_DIST_PATH)" ]; then
   pass "frontend dist directories present"
@@ -95,10 +110,10 @@ fi
 
 # Prometheus mounts deploy/monitoring as /etc/prometheus and reads the token
 # from this file; missing it makes the scrape fail with 401.
-if [ -f "monitoring/pemira_metrics_token" ]; then
+if [ -f "${DEPLOY_DIR}/monitoring/pemira_metrics_token" ]; then
   pass "monitoring metrics token file present"
 else
-  warn "monitoring/pemira_metrics_token missing; create it before the monitoring profile"
+  warn "${DEPLOY_DIR}/monitoring/pemira_metrics_token missing; create it before the monitoring profile"
 fi
 
 if [ "$failures" -gt 0 ]; then

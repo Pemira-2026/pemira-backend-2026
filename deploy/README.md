@@ -12,22 +12,28 @@ contains real credentials or domains; all values marked `CHANGEME` or
 ```
 deploy/
 ├── DEPLOYMENT_RUNBOOK.md        step-by-step production deployment + election day
+├── HANDOFF_RAFFI.md             VPS handoff checklist and operator instructions
+├── CATATAN_SEBELUM_SETUP_RAFFI.md  briefing wajib sebelum deployment
 ├── BACKUP_RESTORE.md            backup policy, encryption, restore drill
 ├── MONITORING.md                metrics, Prometheus/Grafana, alert response
 ├── EVIDENCE_TEMPLATE.md         fill per environment; signed go-live evidence
 ├── docker-compose.production.yml
 ├── nginx/
-│   ├── pemira.conf              TLS, security headers, edge rate limits
+│   ├── pemira.conf              Cloudflare Tunnel proxy, SSH-tunneled admin (:5174), security headers, edge rate limits
 │   └── snippets/                headers, proxy params, TLS hardening
 ├── systemd/                     API unit + nightly backup timer
 ├── scripts/
+│   ├── vps-bootstrap.sh         one-time Ubuntu 24.04 VPS setup (4GB swap, Docker, UFW)
+│   ├── init-env.sh              create deploy/.env.production with random internal secrets
+│   ├── deploy-stack.sh          build frontends, preflight, migrate, up, healthcheck
 │   ├── preflight.sh             blocking production env checks
+│   ├── vps-preflight.sh         VPS-specific deployment gate
 │   ├── migrate.sh               ordered SQL migrations + schema_migrations
 │   ├── backup-postgres.sh       encrypted, checksummed, offsite-capable
 │   ├── restore-postgres.sh      destructive restore (requires --yes)
 │   ├── verify-backup.sh         checksum + archive + table checks
 │   ├── healthcheck.sh           post-deploy smoke checks
-│   └── firewall-ufw.sh          baseline host firewall
+│   └── firewall-ufw.sh          baseline host firewall (SSH-only; Cloudflare Tunnel mode)
 ├── monitoring/                  prometheus.yml, alerts.yml, Grafana dashboard
 ├── logrotate/                   /etc/logrotate.d/pemira
 ├── loadtest/                    k6 surge / double-submit / failure drill

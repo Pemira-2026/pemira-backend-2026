@@ -4,32 +4,31 @@
 > **must be replaced by UPT TIK / KPU** before this can be called a real
 > production deployment. No real domain, IP, or certificate is included.
 
-## 1. Architecture (single host reference)
+## 1. Architecture (single host reference — Cloudflare Tunnel)
 
 ```
 Internet
-  │ 443/TLS
+  │ HTTPS (Cloudflare Edge + Tunnel)
   ▼
-nginx  ──► static voter SPA (pemira.example.ac.id)
-       ──► static admin SPA (admin.pemira.example.ac.id)
-       ──► reverse proxy /api/* ──► pemira-api:8080
-                                      │
-                          ┌───────────┴───────────┐
-                          ▼                       ▼
-                     postgres:5432           redis:6379
-                     (private bridge)        (private bridge)
+nginx (:8081 loopback) ──► static voter SPA (pemira.pnj.ac.id)
+                       ──► reverse proxy /api/* ──► pemira-api:8080
+                                                      │
+nginx (:5174 loopback) ◄── SSH Tunnel only            ├──► postgres:5432
+  └──► static admin SPA (http://localhost:5174)       └──► redis:6379
 ```
 
-All stateful services stay on the private Docker network. Only 80/443 are
-public. `/metrics` is reachable only from the monitoring subnet.
+All stateful services stay on the private Docker network. Public ports `80/443`
+stay closed; traffic enters via `cloudflared` to `127.0.0.1:8081`, and the admin
+console is reachable only via SSH port forwarding (`127.0.0.1:5174`). `/metrics`
+is reachable only from private/loopback networks.
 
 ## 2. Placeholders requiring real values
 
 | Placeholder | Owner | Notes |
 | --- | --- | --- |
-| `pemira.example.ac.id` | UPT TIK | voter domain + DNS A/AAAA |
-| `admin.pemira.example.ac.id` | UPT TIK | admin domain, preferably VPN/IP-restricted |
-| `api.pemira.example.ac.id` | UPT TIK | API domain |
+| `pemira.pnj.ac.id` | UPT TIK + Raka | voter domain via Cloudflare Tunnel |
+| `api.pemira.pnj.ac.id` | UPT TIK + Raka | API domain via Cloudflare Tunnel |
+| Admin console (`127.0.0.1:5174`) | Raka + Raffi | SSH port-forward only (`http://localhost:5174`), not public |
 | Server IP / hostname | UPT TIK | VM sizing: 4 vCPU / 8 GB RAM minimum |
 | TLS certificate paths | UPT TIK | Let's Encrypt or campus CA |
 | Google OAuth client | KPU + UPT TIK | redirect URI must match exactly |
