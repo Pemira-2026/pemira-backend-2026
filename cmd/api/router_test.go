@@ -77,6 +77,8 @@ func TestCoreRoutesRegistered(t *testing.T) {
 		"GET /api/v1/booth/candidates",
 		"POST /api/v1/vote/submit",
 		"GET /api/v1/vote/receipt/:code",
+		"POST /api/v1/admin/auth/login",
+		"GET /api/v1/admin/auth/me",
 		"GET /api/v1/admin/turnout",
 		"POST /api/v1/admin/tally",
 		"GET /api/v1/admin/audit-logs",

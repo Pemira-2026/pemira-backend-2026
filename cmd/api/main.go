@@ -60,6 +60,7 @@ func main() {
 	ballotRepo := repository.NewBallotRepository(db)
 	chairRepo := repository.NewChairRepository(db)
 	auditRepo := repository.NewAuditRepository(db)
+	adminRepo := repository.NewAdminRepository(db)
 
 	// 7. Inisialisasi Layanan Bisnis
 	emailSender := service.NewEmailSender(cfg)
@@ -76,6 +77,7 @@ func main() {
 	voteHandler := handler.NewVoteHandler(voteService)
 	candidateHandler := handler.NewCandidateHandler(chairRepo, voterRepo, redisService)
 	adminHandler := handler.NewAdminHandler(voterRepo, ballotRepo, auditRepo, redisService, cfg, voterService)
+	adminAuthHandler := handler.NewAdminAuthHandler(adminRepo, auditRepo, authService)
 	healthHandler := handler.NewHealthHandler(db, redisService, cfg)
 
 	metrics := monitoring.NewMetrics()
@@ -108,6 +110,7 @@ func main() {
 		voteHandler:      voteHandler,
 		candidateHandler: candidateHandler,
 		adminHandler:     adminHandler,
+		adminAuthHandler: adminAuthHandler,
 		healthHandler:    healthHandler,
 		metricsHandler:   metricsHandler,
 		metrics:          metrics,

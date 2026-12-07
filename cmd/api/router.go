@@ -24,6 +24,7 @@ type routerDeps struct {
 	voteHandler      *handler.VoteHandler
 	candidateHandler *handler.CandidateHandler
 	adminHandler     *handler.AdminHandler
+	adminAuthHandler *handler.AdminAuthHandler
 	healthHandler    *handler.HealthHandler
 	metrics          *monitoring.Metrics
 	metricsHandler   *handler.MetricsHandler
@@ -93,6 +94,12 @@ func setupRouter(r *gin.Engine, deps routerDeps) {
 		// --- 4. Panel Admin & Rekapitulasi (KPU / Bawaslu / Saksi) ---
 		adminRoutes := v1.Group("/admin")
 		{
+			adminAuthRoutes := adminRoutes.Group("/auth")
+			{
+				adminAuthRoutes.POST("/login", rateLimiter.Limit("admin-auth-login", 10, time.Minute), deps.adminAuthHandler.Login)
+				adminAuthRoutes.GET("/me", middleware.AuthMiddleware(authService, "admin", "kpu", "bawaslu", "saksi"), rateLimiter.Limit("admin-auth-me", 60, time.Minute), deps.adminAuthHandler.Me)
+			}
+
 			adminRoutes.GET("/turnout", middleware.AuthMiddleware(authService, "admin", "kpu", "bawaslu", "saksi"), rateLimiter.Limit("admin-turnout", 60, time.Minute), deps.adminHandler.GetTurnout)
 			adminRoutes.POST("/tally", middleware.AuthMiddleware(authService, "admin", "kpu", "bawaslu"), rateLimiter.Limit("admin-tally", 10, time.Minute), deps.adminHandler.GetTallyResults)
 			adminRoutes.GET("/audit-logs", middleware.AuthMiddleware(authService, "admin", "bawaslu"), rateLimiter.Limit("admin-audit-logs", 30, time.Minute), deps.adminHandler.GetAuditLogs)

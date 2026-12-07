@@ -33,6 +33,7 @@ type AuthService interface {
 	GenerateOAuthState(ctx context.Context) (string, error)
 	ValidateOAuthState(ctx context.Context, state string) (bool, error)
 	GenerateJWT(voter *domain.Voter) (string, error)
+	GenerateAdminJWT(admin *domain.AdminUser) (string, error)
 	ValidateJWT(tokenStr string) (*JWTClaims, error)
 	GetVoterByEmail(email string) (*domain.Voter, error)
 	CreateMockVoterIfNotExist(email, nim, name, major string) (*domain.Voter, error)
@@ -153,6 +154,24 @@ func (s *authService) GenerateJWT(voter *domain.Voter) (string, error) {
 		Major:   voter.Major,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(12 * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Issuer:    "pemira-2026-auth",
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString([]byte(s.cfg.JWTSecret))
+}
+
+// GenerateAdminJWT menerbitkan JWT untuk akun panel admin/panitia (KPU, Bawaslu, Saksi, Admin).
+func (s *authService) GenerateAdminJWT(admin *domain.AdminUser) (string, error) {
+	claims := JWTClaims{
+		VoterID: admin.ID,
+		NIM:     admin.Username,
+		Email:   admin.Email,
+		Role:    admin.Role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(8 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			Issuer:    "pemira-2026-auth",
 		},
