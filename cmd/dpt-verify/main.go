@@ -24,13 +24,40 @@ import (
 	"pemira-backend/internal/service"
 )
 
+// defaultCampusDomain adalah domain email kampus yang dipakai bila tidak
+// ada override dari flag -domain atau env CAMPUS_EMAIL_DOMAIN.
+const defaultCampusDomain = "stu.pnj.ac.id"
+
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "Pakai: dpt-verify <path/berkas-dpt.csv>")
+	// Domain kampus yang diizinkan. Boleh dioverride lewat flag -domain
+	// atau env CAMPUS_EMAIL_DOMAIN agar sama persis dengan konfigurasi
+	// backend saat production.
+	campusDomain := strings.ToLower(strings.TrimSpace(os.Getenv("CAMPUS_EMAIL_DOMAIN")))
+	if campusDomain == "" {
+		campusDomain = defaultCampusDomain
+	}
+	args := os.Args[1:]
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-domain" || args[i] == "--domain" {
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "Flag -domain butuh nilai, contoh: -domain stu.pnj.ac.id")
+				os.Exit(2)
+			}
+			campusDomain = strings.ToLower(strings.TrimSpace(args[i+1]))
+			args = append(args[:i], args[i+2:]...)
+			i--
+		}
+	}
+	if campusDomain == "" {
+		campusDomain = defaultCampusDomain
+	}
+
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "Pakai: dpt-verify [-domain stu.pnj.ac.id] <path/berkas-dpt.csv>")
 		os.Exit(2)
 	}
 
-	path := os.Args[1]
+	path := args[0]
 	file, err := os.Open(path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Gagal membuka berkas %s: %v\n", path, err)
@@ -60,6 +87,8 @@ func main() {
 	emptyNIM, emptyName, emptyEmail := 0, 0, 0
 	majors := map[string]int{}
 	generations := map[int]int{}
+	domains := map[string]int{}
+	outsideCampus := 0
 
 	for _, r := range records {
 		if r.NIM == "" {
@@ -70,10 +99,19 @@ func main() {
 		if r.Name == "" {
 			emptyName++
 		}
-		if r.Email == "" {
+		email := strings.ToLower(strings.TrimSpace(r.Email))
+		if email == "" {
 			emptyEmail++
 		} else {
-			dupEmail[strings.ToLower(r.Email)]++
+			dupEmail[email]++
+			domain := email
+			if idx := strings.LastIndex(email, "@"); idx >= 0 {
+				domain = email[idx+1:]
+			}
+			domains[domain]++
+			if domain != campusDomain {
+				outsideCampus++
+			}
 		}
 		majors[r.Major]++
 		generations[r.Generation]++
@@ -108,6 +146,9 @@ func main() {
 	if len(dupEmailList) > 0 {
 		problems = append(problems, fmt.Sprintf("%d email duplikat", len(dupEmailList)))
 	}
+	if outsideCampus > 0 {
+		problems = append(problems, fmt.Sprintf("%d email di luar domain kampus (%s)", outsideCampus, campusDomain))
+	}
 
 	// --- Laporan ----------------------------------------------------------
 	fmt.Println("Rincian:")
@@ -118,6 +159,28 @@ func main() {
 	fmt.Printf("  Email duplikat    : %d\n", len(dupEmailList))
 	fmt.Printf("  Jurusan berbeda  : %d\n", len(majors))
 	fmt.Printf("  Angkatan berbeda  : %d\n", len(generations))
+	fmt.Printf("  Domain kampus    : %s\n", campusDomain)
+	fmt.Printf("  Di luar domain   : %d\n", outsideCampus)
+	if len(domains) > 0 {
+		fmt.Println("  Distribusi domain email:")
+		type domCount struct {
+			domain string
+			count  int
+		}
+		list := make([]domCount, 0, len(domains))
+		for d, c := range domains {
+			list = append(list, domCount{domain: d, count: c})
+		}
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].count != list[j].count {
+				return list[i].count > list[j].count
+			}
+			return list[i].domain < list[j].domain
+		})
+		for _, d := range list {
+			fmt.Printf("    %-40s %d\n", d.domain, d.count)
+		}
+	}
 
 	if len(dupNIMList) > 0 {
 		fmt.Printf("\nContoh NIM duplikat (disamarkan):\n")

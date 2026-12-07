@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"net/smtp"
 	"strings"
+	"sync"
 	"time"
 
 	"pemira-backend/internal/config"
@@ -44,17 +46,76 @@ func NewEmailSender(cfg *config.Config) EmailSender {
 // ==========================================
 // 1. Mock Email Sender (untuk Dev & Test)
 // ==========================================
+// MockEmailSender merekam email yang "terkirim" tanpa benar-benar mengirim.
+//
+// Thread-safe: worker email berjalan di goroutine terpisah dari HTTP
+// handler, sehingga slice di bawah diakses dari dua goroutine. Tanpa mutex,
+// `go test -race` akan menandai data race.
 type MockEmailSender struct {
-	SentEmails []map[string]string
+	mu           sync.Mutex
+	SentEmails   []map[string]string
+	FailForEmail map[string]bool
 }
 
 func NewMockEmailSender() *MockEmailSender {
 	return &MockEmailSender{
-		SentEmails: make([]map[string]string, 0),
+		SentEmails:   make([]map[string]string, 0),
+		FailForEmail: make(map[string]bool),
 	}
 }
 
+// FailNextSender adalah EmailSender yang selalu gagal. Dipakai untuk menguji
+// jalur kegagalan pada worker (status notifikasi harus menjadi 'failed').
+type FailNextSender struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (f *FailNextSender) SendVoterNotification(toEmail, voterName, nim, faculty, major string) error {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+	return errors.New("kegagalan pengiriman email yang disimulasikan")
+}
+
+// CallsCount mengembalikan jumlah pemanggilan yang sudah diproses.
+func (f *FailNextSender) CallsCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+// SetFailFor menetapkan email yang akan gagal dikirim (untuk menguji retry).
+func (m *MockEmailSender) SetFailFor(email string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.FailForEmail[strings.ToLower(strings.TrimSpace(email))] = true
+}
+
+// SentCount mengembalikan jumlah email yang tercatat terkirim.
+func (m *MockEmailSender) SentCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.SentEmails)
+}
+
+// Emails mengembalikan salinan daftar email yang terkirim.
+func (m *MockEmailSender) Emails() []map[string]string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]map[string]string, len(m.SentEmails))
+	copy(out, m.SentEmails)
+	return out
+}
+
 func (m *MockEmailSender) SendVoterNotification(toEmail, voterName, nim, faculty, major string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.FailForEmail[strings.ToLower(strings.TrimSpace(toEmail))] {
+		return fmt.Errorf("kegagalan pengiriman email yang disimulasikan ke %s", toEmail)
+	}
+
 	log.Printf("[MOCK-EMAIL] Mengirim notifikasi DPT ke %s (%s - %s) [%s/%s] SUCCESS", toEmail, voterName, nim, faculty, major)
 	m.SentEmails = append(m.SentEmails, map[string]string{
 		"to":      toEmail,

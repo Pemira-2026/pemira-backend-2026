@@ -81,7 +81,7 @@ func TestResolveDepartmentCode(t *testing.T) {
 
 func TestVoterService_CreateVoter(t *testing.T) {
 	_, repo := setupTestDB(t)
-	cfg := &config.Config{}
+	cfg := &config.Config{CampusEmailDomain: "kampus.ac.id"}
 	svc := NewVoterService(cfg, repo, nil)
 
 	req := CreateVoterRequest{
@@ -113,7 +113,7 @@ func TestVoterService_CreateVoter(t *testing.T) {
 
 func TestVoterService_BatchImportCSV(t *testing.T) {
 	_, repo := setupTestDB(t)
-	cfg := &config.Config{}
+	cfg := &config.Config{CampusEmailDomain: "kampus.ac.id"}
 	svc := NewVoterService(cfg, repo, nil)
 
 	csvContent := `nim,name,email,faculty,major,generation
@@ -174,7 +174,7 @@ func TestVoterService_BatchImportCSV_HeaderKontrakDPT(t *testing.T) {
 
 func TestVoterService_DeleteVoter_Guard(t *testing.T) {
 	db, repo := setupTestDB(t)
-	cfg := &config.Config{}
+	cfg := &config.Config{CampusEmailDomain: "kampus.ac.id"}
 	svc := NewVoterService(cfg, repo, nil)
 
 	voter, err := svc.CreateVoter(CreateVoterRequest{

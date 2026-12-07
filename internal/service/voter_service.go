@@ -18,11 +18,12 @@ import (
 )
 
 var (
-	ErrVoterAlreadyVoted = errors.New("tidak dapat mengubah atau menghapus data pemilih yang sudah memberikan suara")
-	ErrDuplicateNIM      = errors.New("NIM sudah terdaftar dalam DPT")
-	ErrDuplicateEmail    = errors.New("email sudah terdaftar dalam DPT")
-	ErrVoterNotFound     = errors.New("data pemilih tidak ditemukan")
-	ErrInvalidVoterData  = errors.New("data pemilih tidak lengkap atau tidak valid")
+	ErrVoterAlreadyVoted  = errors.New("tidak dapat mengubah atau menghapus data pemilih yang sudah memberikan suara")
+	ErrDuplicateNIM       = errors.New("NIM sudah terdaftar dalam DPT")
+	ErrDuplicateEmail     = errors.New("email sudah terdaftar dalam DPT")
+	ErrVoterNotFound      = errors.New("data pemilih tidak ditemukan")
+	ErrInvalidVoterData   = errors.New("data pemilih tidak lengkap atau tidak valid")
+	ErrInvalidCampusEmail = errors.New("email harus berakhiran dengan domain kampus")
 )
 
 type CreateVoterRequest struct {
@@ -94,6 +95,55 @@ func NewVoterService(cfg *config.Config, voterRepo repository.VoterRepository, e
 	}
 }
 
+// campusDomain mengembalikan domain email kampus yang sah. Default-nya
+// mengikuti domain resmi PNJ bila konfigurasi tidak diisi.
+func (s *voterService) campusDomain() string {
+	if s.cfg != nil && s.cfg.CampusEmailDomain != "" {
+		return strings.ToLower(strings.TrimSpace(s.cfg.CampusEmailDomain))
+	}
+	return defaultCampusDomain
+}
+
+// defaultCampusDomain adalah domain email kampus bawaan.
+const defaultCampusDomain = "stu.pnj.ac.id"
+
+// validateCampusEmail memastikan email pemilih berada pada domain kampus.
+//
+// Aturan ini wajib berlaku karena identitas pemungutan suara pada DPT
+// dicocokkan dengan akun Google SSO Campus. Bila email dari domain lain
+// diterima, akun SSO yang slamming dan identitas-itik bisa terpisah, dan
+// email notifikasi bisa terkirim ke pihak di luar kampus.
+//
+// Email kosong TIDAK dianggap error di sini; pemanggil yang mengosongkan
+// email akan mengisinya dari domain kampus terlebih dahulu.
+func (s *voterService) validateCampusEmail(email string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return nil
+	}
+	domain := s.campusDomain()
+	if domain == "" {
+		return nil
+	}
+	if !strings.HasSuffix(email, "@"+domain) {
+		return fmt.Errorf("%w: %s (harus berakhiran @%s)", ErrInvalidCampusEmail, maskEmailLocal(email), domain)
+	}
+	return nil
+}
+
+// maskEmailLocal menyamarkan bagian lokal email agar pesan error tidak
+// membocorkan data pribadi ke dalam log atau respons API.
+func maskEmailLocal(email string) string {
+	if idx := strings.Index(email, "@"); idx > 0 {
+		local := email[:idx]
+		if len(local) <= 2 {
+			return strings.Repeat("*", len(local)) + email[idx:]
+		}
+		return local[:2] + strings.Repeat("*", len(local)-2) + email[idx:]
+	}
+	return "***"
+}
+
 func (s *voterService) CreateVoter(req CreateVoterRequest) (*domain.Voter, error) {
 	nim := strings.TrimSpace(req.NIM)
 	name := strings.TrimSpace(req.Name)
@@ -131,6 +181,11 @@ func (s *voterService) CreateVoter(req CreateVoterRequest) (*domain.Voter, error
 			campusDomain = s.cfg.CampusEmailDomain
 		}
 		email = GenerateVoterEmail(name, nim, campusDomain, deptCode)
+	}
+
+	// Email wajib berada pada domain kampus.
+	if err := s.validateCampusEmail(email); err != nil {
+		return nil, err
 	}
 
 	// Periksa apakah NIM sudah terdaftar
@@ -426,6 +481,15 @@ func (s *voterService) BatchImportJSON(records []CreateVoterRequest) (*BatchImpo
 			email = GenerateVoterEmail(name, nim, campusDomain, deptCode)
 		}
 
+		// Email wajib berada pada domain kampus. Baris yang melanggar
+		// dilewati (bukan menggagalkan seluruh import) dan alasannya
+		// dicatat agar admin tahu baris mana yang perlu diperbaiki.
+		if err := s.validateCampusEmail(email); err != nil {
+			result.Skipped++
+			result.Errors = append(result.Errors, fmt.Sprintf("Baris %d: %s", i+1, err.Error()))
+			continue
+		}
+
 		gen := req.Generation
 		if gen <= 0 {
 			if len(nim) >= 2 {
@@ -554,6 +618,9 @@ func (s *voterService) UpdateVoter(id string, req UpdateVoterRequest) (*domain.V
 	if req.Email != "" {
 		newEmail := strings.ToLower(strings.TrimSpace(req.Email))
 		if newEmail != voter.Email {
+			if err := s.validateCampusEmail(newEmail); err != nil {
+				return nil, err
+			}
 			if existing, _ := s.voterRepo.FindByEmail(newEmail); existing != nil && existing.ID != voter.ID {
 				return nil, ErrDuplicateEmail
 			}
