@@ -135,6 +135,43 @@ func TestVoterService_BatchImportCSV(t *testing.T) {
 	assert.Equal(t, 2, result2.Skipped)
 }
 
+// TestVoterService_BatchImportCSV_HeaderKontrakDPT memastikan importer
+// kompatibel dengan kontrak kolom berkas ekspor DPT yang dipakai TIK:
+//
+//	nim,name,email,faculty,major,generation,role
+//
+// Data di bawah ini sengaja dibuat fiktif (bukan data mahasiswa nyata)
+// agar tidak ada data pribadi yang tersimpan di dalam repository.
+func TestVoterService_BatchImportCSV_HeaderKontrakDPT(t *testing.T) {
+	_, repo := setupTestDB(t)
+	cfg := &config.Config{CampusEmailDomain: "stu.pnj.ac.id"}
+	svc := NewVoterService(cfg, repo, nil)
+
+	csvContent := `nim,name,email,faculty,major,generation,role
+9999999001,Ani Fiktif,ani.fiktif.tik26@stu.pnj.ac.id,Teknik Informatika dan Komputer,Teknik Multimedia Digital,2026,voter
+9999999002,Budi Fiktif,budi.fiktif.tik26@stu.pnj.ac.id,Teknik Informatika dan Komputer,Teknik Informatika,2026,voter
+`
+
+	result, err := svc.BatchImportCSV(strings.NewReader(csvContent))
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.TotalProcessed)
+	assert.Equal(t, 2, result.Imported)
+	assert.Equal(t, 0, result.Skipped)
+	assert.Empty(t, result.Errors)
+
+	// Pencarian DPT berbasis NIM harus menemukan tepat satu pemili.
+	voters, total, err := svc.ListVoters(1, 1, "9999999001", "")
+	require.NoError(t, err)
+	require.Equal(t, int64(1), total)
+	require.Len(t, voters, 1)
+	assert.Equal(t, "Ani Fiktif", voters[0].FullName)
+	assert.Equal(t, "ani.fiktif.tik26@stu.pnj.ac.id", voters[0].Email)
+	assert.Equal(t, 2026, voters[0].Generation)
+	assert.Equal(t, "Teknik Multimedia Digital", voters[0].Major)
+	assert.False(t, voters[0].HasVoted)
+	assert.Equal(t, "pending", voters[0].NotifyStatus)
+}
+
 func TestVoterService_DeleteVoter_Guard(t *testing.T) {
 	db, repo := setupTestDB(t)
 	cfg := &config.Config{}

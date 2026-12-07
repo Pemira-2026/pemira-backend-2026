@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"pemira-backend/internal/config"
@@ -308,6 +309,23 @@ func actorFromContext(c *gin.Context) (string, string) {
 	return "unknown", "unknown"
 }
 
+// logAudit mencatat jejak audit untuk mutasi data DPT. Kegagalan menulis log
+// tidak boleh menggagalkan operasi bisnis, namun tetap dilaporkan di log server.
+func (h *AdminHandler) logAudit(c *gin.Context, action, payload string) {
+	actorID, actorRole := actorFromContext(c)
+	if err := h.auditRepo.LogAction(&domain.AuditLog{
+		ActorID:   actorID,
+		ActorRole: actorRole,
+		Action:    action,
+		IPAddress: c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
+		Payload:   payload,
+		CreatedAt: time.Now(),
+	}); err != nil {
+		log.Printf("[AUDIT] gagal menulis log %s: %v", action, err)
+	}
+}
+
 // --- DPT & User Management Handlers ---
 
 func (h *AdminHandler) ListVoters(c *gin.Context) {
@@ -356,6 +374,8 @@ func (h *AdminHandler) CreateVoter(c *gin.Context) {
 		return
 	}
 
+	h.logAudit(c, "DPT_VOTER_CREATE", fmt.Sprintf(`{"nim":%q,"email":%q}`, req.NIM, req.Email))
+
 	c.JSON(http.StatusCreated, gin.H{
 		"message": "Pemilih berhasil didaftarkan ke DPT",
 		"voter":   voter,
@@ -377,6 +397,8 @@ func (h *AdminHandler) BatchImportVoters(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
+		h.logAudit(c, "DPT_VOTER_IMPORT_CSV", fmt.Sprintf(`{"total":%d,"imported":%d,"skipped":%d,"file":%q}`,
+			result.TotalProcessed, result.Imported, result.Skipped, file.Filename))
 		c.JSON(http.StatusOK, result)
 		return
 	}
@@ -390,6 +412,8 @@ func (h *AdminHandler) BatchImportVoters(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
+		h.logAudit(c, "DPT_VOTER_IMPORT_JSON", fmt.Sprintf(`{"total":%d,"imported":%d,"skipped":%d}`,
+			result.TotalProcessed, result.Imported, result.Skipped))
 		c.JSON(http.StatusOK, result)
 		return
 	}
@@ -410,6 +434,7 @@ func (h *AdminHandler) UpdateVoter(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.logAudit(c, "DPT_VOTER_UPDATE", fmt.Sprintf(`{"voter_id":%q,"email":%q}`, id, req.Email))
 	c.JSON(http.StatusOK, gin.H{"message": "Data pemilih berhasil diperbarui", "voter": voter})
 }
 
@@ -423,6 +448,7 @@ func (h *AdminHandler) DeleteVoter(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.logAudit(c, "DPT_VOTER_DELETE", fmt.Sprintf(`{"voter_id":%q}`, id))
 	c.JSON(http.StatusOK, gin.H{"message": "Pemilih berhasil dihapus dari DPT"})
 }
 

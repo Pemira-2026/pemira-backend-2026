@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -17,11 +18,11 @@ import (
 )
 
 var (
-	ErrVoterAlreadyVoted  = errors.New("tidak dapat mengubah atau menghapus data pemilih yang sudah memberikan suara")
-	ErrDuplicateNIM       = errors.New("NIM sudah terdaftar dalam DPT")
-	ErrDuplicateEmail     = errors.New("email sudah terdaftar dalam DPT")
-	ErrVoterNotFound      = errors.New("data pemilih tidak ditemukan")
-	ErrInvalidVoterData   = errors.New("data pemilih tidak lengkap atau tidak valid")
+	ErrVoterAlreadyVoted = errors.New("tidak dapat mengubah atau menghapus data pemilih yang sudah memberikan suara")
+	ErrDuplicateNIM      = errors.New("NIM sudah terdaftar dalam DPT")
+	ErrDuplicateEmail    = errors.New("email sudah terdaftar dalam DPT")
+	ErrVoterNotFound     = errors.New("data pemilih tidak ditemukan")
+	ErrInvalidVoterData  = errors.New("data pemilih tidak lengkap atau tidak valid")
 )
 
 type CreateVoterRequest struct {
@@ -176,28 +177,44 @@ func (s *voterService) CreateVoter(req CreateVoterRequest) (*domain.Voter, error
 	return voter, nil
 }
 
-func (s *voterService) BatchImportCSV(reader io.Reader) (*BatchImportResult, error) {
-	csvReader := csv.NewReader(reader)
+// ParseDPTCSV mengubah isi berkas CSV DPT menjadi daftar CreateVoterRequest
+// memakai pemetaan kolom yang sama persis dengan importer produksi.
+//
+// Fungsi ini diekstrak dari BatchImportCSV agar berkas DPT dapat divalidasi
+// (cek duplikat/kolom kosong) oleh CLI `cmd/dpt-verify` tanpa harus terhubung
+// ke database. Karena logikanya sama, hasil validasi selalu cocok dengan
+// apa yang akan terjadi saat import.
+//
+// Catatan: input di-buffer seluruhnya ke memori (DPT berukuran ribuan baris,
+// tidak besar) sehingga pemarsing tidak bergantung pada reader yang dapat
+// di-seek. Ini menutup bug lama di mana baris header ikut terlewat bila
+// reader bukan io.Seeker.
+func ParseDPTCSV(reader io.Reader) ([]CreateVoterRequest, error) {
+	content, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, fmt.Errorf("gagal membaca CSV: %w", err)
+	}
+	if len(content) == 0 {
+		return nil, nil
+	}
+
+	csvReader := csv.NewReader(bytes.NewReader(content))
 	csvReader.TrimLeadingSpace = true
 
-	// Deteksi pemisah koma vs titik koma
+	// Deteksi pemisah koma vs titik koma dari baris pertama.
 	firstLine, err := csvReader.Read()
 	if err != nil {
 		return nil, fmt.Errorf("format CSV tidak valid atau kosong: %w", err)
 	}
 
-	var delimiter rune = ','
+	delimiter := rune(',')
 	if len(firstLine) == 1 && strings.Contains(firstLine[0], ";") {
 		delimiter = ';'
 	}
 
-	// Reset reader jika perlu
-	if seeker, ok := reader.(io.Seeker); ok {
-		_, _ = seeker.Seek(0, io.SeekStart)
-		csvReader = csv.NewReader(reader)
-		csvReader.Comma = delimiter
-		csvReader.TrimLeadingSpace = true
-	}
+	csvReader = csv.NewReader(bytes.NewReader(content))
+	csvReader.Comma = delimiter
+	csvReader.TrimLeadingSpace = true
 
 	records, err := csvReader.ReadAll()
 	if err != nil {
@@ -205,7 +222,7 @@ func (s *voterService) BatchImportCSV(reader io.Reader) (*BatchImportResult, err
 	}
 
 	if len(records) == 0 {
-		return &BatchImportResult{}, nil
+		return nil, nil
 	}
 
 	// Parsing header baris 0
@@ -258,6 +275,17 @@ func (s *voterService) BatchImportCSV(reader io.Reader) (*BatchImportResult, err
 		})
 	}
 
+	return voterRequests, nil
+}
+
+func (s *voterService) BatchImportCSV(reader io.Reader) (*BatchImportResult, error) {
+	voterRequests, err := ParseDPTCSV(reader)
+	if err != nil {
+		return nil, err
+	}
+	if len(voterRequests) == 0 {
+		return &BatchImportResult{}, nil
+	}
 	return s.BatchImportJSON(voterRequests)
 }
 

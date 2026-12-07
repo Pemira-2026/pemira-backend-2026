@@ -12,7 +12,6 @@ import (
 	"pemira-backend/internal/service"
 	"pemira-backend/internal/worker"
 	"pemira-backend/pkg/redis"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -100,72 +99,19 @@ func main() {
 		_ = r.SetTrustedProxies(nil)
 	}
 
-	// Global hardening middleware.
-	r.Use(middleware.SecurityHeaders(cfg))
-	if cfg.MetricsEnabled {
-		r.Use(metrics.Middleware())
-	}
-	r.Use(middleware.SetupCORS(cfg))
-
-	// Health Checks (Root Level)
-	healthLimiter := rateLimiter.Limit("health", 120, time.Minute)
-	r.GET("/health", healthLimiter, healthHandler.CheckHealth)
-	r.GET("/healthz", healthLimiter, healthHandler.CheckHealth)
-	r.GET("/health/liveness", healthLimiter, healthHandler.LivenessProbe)
-	r.GET("/health/readiness", healthLimiter, healthHandler.ReadinessProbe)
-
-	// Prometheus-compatible metrics (protect with METRICS_TOKEN in production).
-	if cfg.MetricsEnabled {
-		r.GET("/metrics", metricsHandler.Serve)
-	}
-
-	// =========================================================================
-	// ROUTE GROUP: API V1
-	// =========================================================================
-	v1 := r.Group("/api/v1")
-	{
-		v1.GET("/health", healthLimiter, healthHandler.CheckHealth)
-
-		// --- 1. Autentikasi Pemilih & SSO Kampus ---
-		authRoutes := v1.Group("/auth")
-		{
-			authRoutes.GET("/google/login", rateLimiter.Limit("auth-google-login", 30, time.Minute), authHandler.GoogleLogin)
-			authRoutes.GET("/google/callback", rateLimiter.Limit("auth-google-callback", 30, time.Minute), authHandler.GoogleCallback)
-			if cfg.ServerEnv != "production" {
-				authRoutes.POST("/mock-login", rateLimiter.Limit("auth-mock-login", 10, time.Minute), authHandler.DevMockLogin) // Simulasi akun tanpa OAuth untuk dev
-			}
-			authRoutes.GET("/me", rateLimiter.Limit("auth-me", 120, time.Minute), middleware.AuthMiddleware(authService), authHandler.GetMe)
-		}
-
-		// --- 2. Bilik Suara & Informasi Paslon ---
-		boothRoutes := v1.Group("/booth")
-		{
-			boothRoutes.GET("/all-chairs", rateLimiter.Limit("booth-all-chairs", 120, time.Minute), candidateHandler.GetAllChairs)
-			boothRoutes.GET("/candidates", rateLimiter.Limit("booth-candidates", 120, time.Minute), middleware.AuthMiddleware(authService), candidateHandler.GetBoothCandidates)
-		}
-
-		// --- 3. Transaksi Surat Suara (Zero-Linkability) ---
-		voteRoutes := v1.Group("/vote")
-		{
-			voteRoutes.POST("/submit",
-				middleware.AuthMiddleware(authService),
-				rateLimiter.LimitBy("vote-submit", 10, time.Minute, middleware.VoterKey),
-				voteHandler.SubmitVote,
-			)
-			voteRoutes.GET("/receipt/:code", rateLimiter.Limit("vote-receipt", 60, time.Minute), voteHandler.VerifyReceipt)
-		}
-
-		// --- 4. Panel Admin & Rekapitulasi (KPU / Bawaslu / Saksi) ---
-		adminRoutes := v1.Group("/admin")
-		{
-			adminRoutes.GET("/turnout", middleware.AuthMiddleware(authService, "admin", "kpu", "bawaslu", "saksi"), rateLimiter.Limit("admin-turnout", 60, time.Minute), adminHandler.GetTurnout)
-			adminRoutes.POST("/tally", middleware.AuthMiddleware(authService, "admin", "kpu", "bawaslu"), rateLimiter.Limit("admin-tally", 10, time.Minute), adminHandler.GetTallyResults)
-			adminRoutes.GET("/audit-logs", middleware.AuthMiddleware(authService, "admin", "bawaslu"), rateLimiter.Limit("admin-audit-logs", 30, time.Minute), adminHandler.GetAuditLogs)
-			adminRoutes.GET("/election-config", middleware.AuthMiddleware(authService, "admin", "kpu", "bawaslu"), rateLimiter.Limit("admin-config-read", 60, time.Minute), adminHandler.GetElectionConfig)
-			adminRoutes.PUT("/election-config", middleware.AuthMiddleware(authService, "admin"), rateLimiter.Limit("admin-config-write", 20, time.Minute), adminHandler.UpdateElectionConfig)
-			adminRoutes.POST("/cache/invalidate", middleware.AuthMiddleware(authService, "admin"), rateLimiter.Limit("admin-cache-invalidate", 10, time.Minute), adminHandler.InvalidateCache)
-		}
-	}
+	// 10. Registrasi Route API (terpisah ke router.go agar dapat diuji)
+	setupRouter(r, routerDeps{
+		cfg:              cfg,
+		authService:      authService,
+		rateLimiter:      rateLimiter,
+		authHandler:      authHandler,
+		voteHandler:      voteHandler,
+		candidateHandler: candidateHandler,
+		adminHandler:     adminHandler,
+		healthHandler:    healthHandler,
+		metricsHandler:   metricsHandler,
+		metrics:          metrics,
+	})
 
 	// Jalankan Server
 	addr := ":" + cfg.ServerPort
