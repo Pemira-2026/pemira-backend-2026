@@ -23,7 +23,7 @@ case "$perm" in
   *) fail "env file permissions are $perm; expected 600 (chmod 600 $ENV_FILE)" ;;
 esac
 
-if grep -q 'CHANGEME' "$ENV_FILE"; then
+if grep -v '^#' "$ENV_FILE" | grep -q 'CHANGEME'; then
   fail "env file still contains CHANGEME placeholders"
 fi
 # Only URL-valued public/external keys must be real hosts. TRUSTED_PROXIES

@@ -13,7 +13,7 @@ warn() { echo "WARN: $*"; }
 perm="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || echo unknown)"
 [ "$perm" = 600 ] || fail "$ENV_FILE permissions are $perm; expected 600"
 
-grep -q 'CHANGEME' "$ENV_FILE" && fail "$ENV_FILE still contains CHANGEME"
+grep -v '^#' "$ENV_FILE" | grep -q 'CHANGEME' && fail "$ENV_FILE still contains CHANGEME"
 for key in SERVER_ENV DATABASE_URL DB_DRIVER REDIS_HOST REDIS_PORT REDIS_PASSWORD JWT_SECRET RECEIPT_SECRET_KEY RECEIPT_SALT KPU_MASTER_SECRET BAWASLU_AUDIT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URL CAMPUS_EMAIL_DOMAIN TURNSTILE_SECRET_KEY VOTER_FRONTEND_URL ADMIN_FRONTEND_URL METRICS_TOKEN POSTGRES_PASSWORD FRONTEND_DIST_PATH ADMIN_DIST_PATH; do
   grep -Eq "^${key}=.+" "$ENV_FILE" && pass "$key is set" || fail "$key is missing or empty"
 done
