@@ -33,3 +33,9 @@ go.work
 # OS files
 .DS_Store
 Thumbs.db
+
+# Database lokal untuk pengembangan (SQLite dev)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
