@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"strings"
 
@@ -29,7 +30,7 @@ func (h *MetricsHandler) Serve(c *gin.Context) {
 				provided = strings.TrimPrefix(auth, "Bearer ")
 			}
 		}
-		if provided != h.token {
+		if subtle.ConstantTimeCompare([]byte(provided), []byte(h.token)) != 1 {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "metrics token required"})
 			return
 		}

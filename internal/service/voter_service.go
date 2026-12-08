@@ -24,6 +24,7 @@ var (
 	ErrVoterNotFound      = errors.New("data pemilih tidak ditemukan")
 	ErrInvalidVoterData   = errors.New("data pemilih tidak lengkap atau tidak valid")
 	ErrInvalidCampusEmail = errors.New("email harus berakhiran dengan domain kampus")
+	ErrInvalidVoterRole   = errors.New("role pemilih hanya boleh bernilai 'voter'")
 )
 
 type CreateVoterRequest struct {
@@ -144,6 +145,16 @@ func maskEmailLocal(email string) string {
 	return "***"
 }
 
+// normalizeVoterRole memastikan entitas Voter hanya dapat memiliki role 'voter'.
+// Akun panitia/admin tidak pernah dikelola melalui DPT, melainkan melalui admin_users.
+func normalizeVoterRole(raw string) (string, error) {
+	role := strings.ToLower(strings.TrimSpace(raw))
+	if role == "" || role == "voter" {
+		return "voter", nil
+	}
+	return "", ErrInvalidVoterRole
+}
+
 func (s *voterService) CreateVoter(req CreateVoterRequest) (*domain.Voter, error) {
 	nim := strings.TrimSpace(req.NIM)
 	name := strings.TrimSpace(req.Name)
@@ -200,9 +211,9 @@ func (s *voterService) CreateVoter(req CreateVoterRequest) (*domain.Voter, error
 		return nil, ErrDuplicateEmail
 	}
 
-	role := strings.ToLower(strings.TrimSpace(req.Role))
-	if role == "" {
-		role = "voter"
+	role, err := normalizeVoterRole(req.Role)
+	if err != nil {
+		return nil, err
 	}
 
 	voter := &domain.Voter{
@@ -520,9 +531,11 @@ func (s *voterService) BatchImportJSON(records []CreateVoterRequest) (*BatchImpo
 		seenNIM[nim] = true
 		seenEmail[email] = true
 
-		role := strings.ToLower(strings.TrimSpace(req.Role))
-		if role == "" {
-			role = "voter"
+		role, err := normalizeVoterRole(req.Role)
+		if err != nil {
+			result.Skipped++
+			result.Errors = append(result.Errors, fmt.Sprintf("Baris %d: %s", i+1, err.Error()))
+			continue
 		}
 
 		toInsert = append(toInsert, domain.Voter{
@@ -637,7 +650,11 @@ func (s *voterService) UpdateVoter(id string, req UpdateVoterRequest) (*domain.V
 		voter.Generation = req.Generation
 	}
 	if req.Role != "" {
-		voter.Role = strings.ToLower(strings.TrimSpace(req.Role))
+		role, err := normalizeVoterRole(req.Role)
+		if err != nil {
+			return nil, err
+		}
+		voter.Role = role
 	}
 	voter.UpdatedAt = time.Now()
 

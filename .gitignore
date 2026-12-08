@@ -39,3 +39,7 @@ Thumbs.db
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Local credential notes (never commit/push)
+CREDENTIALS_LOKAL_RAKA.md
+*_CREDENTIALS*.md

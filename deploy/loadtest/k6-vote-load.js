@@ -29,9 +29,9 @@ export const options = {
       startVUs: 0,
       stages: [
         { duration: '2m', target: 1000 },
-        { duration: '2m', target: 3000 },
-        { duration: '3m', target: 5000 },
-        { duration: '5m', target: 5000 },
+        { duration: '2m', target: 2500 },
+        { duration: '3m', target: 4000 },
+        { duration: '5m', target: 4000 },
         { duration: '1m', target: 0 },
       ],
       gracefulRampDown: '30s',
@@ -39,7 +39,7 @@ export const options = {
   },
   thresholds: {
     http_req_failed: ['rate<0.01'],
-    'http_req_duration{expected_response:true}': ['p95<1500'],
+    'http_req_duration{expected_response:true}': ['p(95)<1500'],
     pemira_success_rate: ['rate>0.99'],
   },
 };

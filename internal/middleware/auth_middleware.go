@@ -27,7 +27,7 @@ func AuthMiddleware(authService service.AuthService, requiredRole ...string) gin
 		tokenString := parts[1]
 		claims, err := authService.ValidateJWT(tokenString)
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token: " + err.Error()})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token"})
 			c.Abort()
 			return
 		}

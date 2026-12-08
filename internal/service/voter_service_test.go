@@ -194,3 +194,36 @@ func TestVoterService_DeleteVoter_Guard(t *testing.T) {
 	err = svc.DeleteVoter(voter.ID)
 	assert.ErrorIs(t, err, ErrVoterAlreadyVoted)
 }
+
+func TestVoterService_RejectsPrivilegedRole(t *testing.T) {
+	_, repo := setupTestDB(t)
+	cfg := &config.Config{CampusEmailDomain: "stu.pnj.ac.id"}
+	svc := NewVoterService(cfg, repo, nil)
+
+	_, err := svc.CreateVoter(CreateVoterRequest{
+		NIM:   "2407411001",
+		Name:  "Escalate Attempt",
+		Email: "escalate@stu.pnj.ac.id",
+		Role:  "admin",
+	})
+	assert.ErrorIs(t, err, ErrInvalidVoterRole)
+
+	created, err := svc.CreateVoter(CreateVoterRequest{
+		NIM:   "2407411002",
+		Name:  "Normal Voter",
+		Email: "normal@stu.pnj.ac.id",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "voter", created.Role)
+
+	_, err = svc.UpdateVoter(created.ID, UpdateVoterRequest{Role: "kpu"})
+	assert.ErrorIs(t, err, ErrInvalidVoterRole)
+
+	res, err := svc.BatchImportJSON([]CreateVoterRequest{
+		{NIM: "2407411003", Name: "Bad Batch", Email: "bad.batch@stu.pnj.ac.id", Role: "admin"},
+		{NIM: "2407411004", Name: "Good Batch", Email: "good.batch@stu.pnj.ac.id", Role: "voter"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Imported)
+	assert.Equal(t, 1, res.Skipped)
+}

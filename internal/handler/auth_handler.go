@@ -129,8 +129,9 @@ func (h *AuthHandler) GoogleCallback(c *gin.Context) {
 		return
 	}
 
-	// Redirect kembali ke Voter Frontend dengan JWT
-	c.Redirect(http.StatusTemporaryRedirect, fmt.Sprintf("%s/auth/callback?token=%s", h.cfg.VoterFrontendURL, jwtToken))
+	// Redirect kembali ke Voter Frontend dengan JWT di URL fragment (#token=...)
+	// agar token tidak tercatat di log server/proxy atau header Referer.
+	c.Redirect(http.StatusTemporaryRedirect, fmt.Sprintf("%s/auth/callback#token=%s", h.cfg.VoterFrontendURL, jwtToken))
 }
 
 // DevMockLogin endpoint praktis untuk pengujian lokal & simulasi akun tanpa Google OAuth
