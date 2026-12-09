@@ -3,8 +3,8 @@
 # PEMIRA 2026 - Post-deploy health verification
 # =============================================================================
 # Usage:
-#   API_BASE=https://api.pemira.pnj.ac.id ./healthcheck.sh
-#   API_BASE=http://127.0.0.1:8081 HOST_HEADER=api.pemira.pnj.ac.id ./healthcheck.sh
+#   API_BASE=https://api-pemira.pnj.ac.id ./healthcheck.sh
+#   API_BASE=http://127.0.0.1:8081 HOST_HEADER=api-pemira.pnj.ac.id ./healthcheck.sh
 # Exits non-zero if any critical check fails. Safe to run from CI/cron.
 # =============================================================================
 set -uo pipefail

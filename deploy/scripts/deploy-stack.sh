@@ -9,7 +9,7 @@
 #   ENV_FILE=deploy/.env.production
 #   FRONTEND_DIR=../pemira-frontend
 #   ADMIN_DIR=../pemira-admin
-#   API_PUBLIC_URL=https://api.pemira.pnj.ac.id/api/v1
+#   API_PUBLIC_URL=https://api-pemira.pnj.ac.id/api/v1
 #   TURNSTILE_SITE_KEY=<production-site-key>
 #   SKIP_FRONTEND_BUILD=0|1
 #   ENABLE_MONITORING=0|1
@@ -21,7 +21,7 @@ cd "$ROOT_DIR"
 
 ENV_FILE="${ENV_FILE:-deploy/.env.production}"
 COMPOSE_FILE="deploy/docker-compose.production.yml"
-API_PUBLIC_URL="${API_PUBLIC_URL:-https://api.pemira.pnj.ac.id/api/v1}"
+API_PUBLIC_URL="${API_PUBLIC_URL:-https://api-pemira.pnj.ac.id/api/v1}"
 TURNSTILE_SITE_KEY="${TURNSTILE_SITE_KEY:-}"
 SKIP_FRONTEND_BUILD="${SKIP_FRONTEND_BUILD:-0}"
 ENABLE_MONITORING="${ENABLE_MONITORING:-0}"
@@ -147,7 +147,7 @@ wait_healthy pemira_nginx
 docker compose "${compose_args[@]}" ps
 
 API_BASE="http://127.0.0.1:8081" \
-HOST_HEADER="api.pemira.pnj.ac.id" \
+HOST_HEADER="api-pemira.pnj.ac.id" \
 METRICS_TOKEN="$METRICS_TOKEN" \
   ./deploy/scripts/healthcheck.sh
 

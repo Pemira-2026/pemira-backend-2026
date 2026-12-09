@@ -9,7 +9,7 @@
 # Domains (fronted by Cloudflare Tunnel -> 127.0.0.1:8081 -> nginx:80):
 #   pemira.pnj.ac.id         voter site
 #   admin.pemira.pnj.ac.id   admin console (protected by Cloudflare Access)
-#   api.pemira.pnj.ac.id     Go API backend
+#   api-pemira.pnj.ac.id     Go API backend
 # ==============================================================================
 
 # Deterministic container names so backup/restore scripts and runbooks can
@@ -140,7 +140,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --header='Host: api.pemira.pnj.ac.id' http://127.0.0.1/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- --header='Host: api-pemira.pnj.ac.id' http://127.0.0.1/health >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
