@@ -194,7 +194,7 @@ func (h *AuthHandler) GetMe(c *gin.Context) {
 		return
 	}
 
-	eligibleChairs, _ := h.chairRepo.FindEligibleForMajor(voter.Major)
+	eligibleChairs, _ := h.chairRepo.FindEligibleForMajor(voter.Major, voter.Faculty)
 	var chairSummaries []domain.ChairSummary
 	for _, c := range eligibleChairs {
 		chairSummaries = append(chairSummaries, domain.ChairSummary{

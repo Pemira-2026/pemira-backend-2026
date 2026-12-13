@@ -143,15 +143,18 @@ func SeedInitialData(db *gorm.DB, cfg *config.Config) {
 	if count == 0 {
 		log.Println("Seeding default election chairs...")
 		chairs := []domain.Chair{
-			{Name: "Presiden & Wakil Presiden Mahasiswa (BEM)", Scope: "ALL", MaxSelection: 1, IsActive: true},
-			{Name: "Dewan Perwakilan Mahasiswa (MPM)", Scope: "ALL", MaxSelection: 1, IsActive: true},
-			{Name: "Ketua Himpunan Mahasiswa Jurusan TIK", Scope: "Teknik Informatika dan Komputer", MaxSelection: 1, IsActive: true},
-			{Name: "Ketua Himpunan Mahasiswa Jurusan Elektro", Scope: "Teknik Elektro", MaxSelection: 1, IsActive: true},
-			{Name: "Ketua Himpunan Mahasiswa Jurusan Mesin", Scope: "Teknik Mesin", MaxSelection: 1, IsActive: true},
-			{Name: "Ketua Himpunan Mahasiswa Jurusan Sipil", Scope: "Teknik Sipil", MaxSelection: 1, IsActive: true},
-			{Name: "Ketua Himpunan Mahasiswa Jurusan Akuntansi", Scope: "Akuntansi", MaxSelection: 1, IsActive: true},
-			{Name: "Ketua Himpunan Mahasiswa Jurusan Niaga", Scope: "Administrasi Niaga", MaxSelection: 1, IsActive: true},
-			{Name: "Ketua Himpunan Mahasiswa Jurusan Grafika", Scope: "Teknik Grafika dan Penerbitan", MaxSelection: 1, IsActive: true},
+			// Tampil-saja (tanpa pemilihan): visi-misi saja.
+			{Name: "Presiden & Wakil Presiden Mahasiswa (BEM)", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: false},
+			{Name: "Dewan Perwakilan Mahasiswa (MPM) Independent", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: false},
+			// Dipilih: Kahim & MPM Distrik per program studi.
+			{Name: "Ketua Himpunan Mahasiswa Jurusan TIK", Scope: "Teknik Informatika dan Komputer", MaxSelection: 1, IsActive: true, IsVotable: true},
+			{Name: "Ketua Himpunan Program Studi Teknik Informatika", Scope: "Teknik Informatika", MaxSelection: 1, IsActive: true, IsVotable: true},
+			{Name: "Ketua Himpunan Program Studi Teknik Multimedia Digital", Scope: "Teknik Multimedia Digital", MaxSelection: 1, IsActive: true, IsVotable: true},
+			{Name: "Ketua Himpunan Program Studi Teknik Multimedia dan Jaringan", Scope: "Teknik Multimedia dan Jaringan", MaxSelection: 1, IsActive: true, IsVotable: true},
+			{Name: "MPM Distrik Teknik Informatika dan Komputer", Scope: "Teknik Informatika dan Komputer", MaxSelection: 1, IsActive: true, IsVotable: true},
+			{Name: "MPM Distrik Teknik Informatika", Scope: "Teknik Informatika", MaxSelection: 1, IsActive: true, IsVotable: true},
+			{Name: "MPM Distrik Teknik Multimedia Digital", Scope: "Teknik Multimedia Digital", MaxSelection: 1, IsActive: true, IsVotable: true},
+			{Name: "MPM Distrik Teknik Multimedia dan Jaringan", Scope: "Teknik Multimedia dan Jaringan", MaxSelection: 1, IsActive: true, IsVotable: true},
 		}
 		if err := db.Create(&chairs).Error; err != nil {
 			log.Printf("WARNING: Failed to seed chairs: %v", err)
@@ -194,86 +197,24 @@ func SeedInitialData(db *gorm.DB, cfg *config.Config) {
 			chairMap[c.Name] = c.ID
 		}
 
-		candidates := []domain.CandidateGroup{
-			// BEM Paslon 1
-			{
-				ID:           uuid.New().String(),
-				ChairID:      chairMap["Presiden & Wakil Presiden Mahasiswa (BEM)"],
-				BallotNumber: 1,
-				LeaderName:   "Arya Wijaya",
-				ViceName:     "Nadia Rahmawati",
-				Vision:       "Mewujudkan KM yang berdaya, kritis, dan berorientasi pada kebermanfaatan nyata bagi seluruh mahasiswa.",
-				Mission:      "1. Transformasi digital advokasi kampus.\n2. Wadah kolaborasi riset & karya lintas jurusan.\n3. Pendampingan karir dan beasiswa terpadu.",
-				WorkPrograms: "PEMIRA Hub, Portal Beasiswa Kampus, Pekan Karya Inovasi Mahasiswa",
-				ImageURL:     "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80",
-			},
-			// BEM Paslon 2
-			{
-				ID:           uuid.New().String(),
-				ChairID:      chairMap["Presiden & Wakil Presiden Mahasiswa (BEM)"],
-				BallotNumber: 2,
-				LeaderName:   "Fikri Maulana",
-				ViceName:     "Dinda Permata",
-				Vision:       "Sinergi KM Berintegritas, Inklusif, dan Berprestasi di Kancah Nasional & Internasional.",
-				Mission:      "1. Penguatan fungsi pengawasan dan tata kelola organisasi.\n2. Optimalisasi fasilitas dan ruang kreatif mahasiswa.\n3. Kampus hijau dan berkelanjutan.",
-				WorkPrograms: "Kampus Hijau 2026, Crisis Center Mahasiswa, Sinergi Ormawa Fest",
-				ImageURL:     "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&auto=format&fit=crop&q=80",
-			},
-			// MPM Calon 1
-			{
-				ID:           uuid.New().String(),
-				ChairID:      chairMap["Dewan Perwakilan Mahasiswa (MPM)"],
-				BallotNumber: 1,
-				LeaderName:   "Rizky Ramadhan",
-				Vision:       "Legislatif mahasiswa yang transparan, aspiratif, dan berkeadilan.",
-				Mission:      "1. Keterbukaan risalah sidang dan regulasi kampus.\n2. Kanal aspirasi mahasiswa 24/7.",
-				WorkPrograms: "Ruang Dengar Terbuka, Audit Terbuka UKM, LegislaZone",
-				ImageURL:     "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=500&auto=format&fit=crop&q=80",
-			},
-			// MPM Calon 2
-			{
-				ID:           uuid.New().String(),
-				ChairID:      chairMap["Dewan Perwakilan Mahasiswa (MPM)"],
-				BallotNumber: 2,
-				LeaderName:   "Siti Rahma",
-				Vision:       "Optimalisasi fungsi legislasi dan anggaran yang akuntabel untuk kesejahteraan mahasiswa.",
-				Mission:      "1. Uji publik rancangan undang-undang mahasiswa.\n2. Pengawasan keuangan organisasi berbasis data.",
-				WorkPrograms: "Parlemen Mengabdi, Open Financial Audit, Public Hearing Rutin",
-				ImageURL:     "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500&auto=format&fit=crop&q=80",
-			},
-			// HMJ Elektro Calon 1
-			{
-				ID:           uuid.New().String(),
-				ChairID:      chairMap["Ketua Himpunan Mahasiswa Jurusan Elektro"],
-				BallotNumber: 1,
-				LeaderName:   "Bagas Pratama",
-				Vision:       "Himpunan Mahasiswa Elektro yang adaptif, inovatif, dan berdaya saing di era industri 4.0.",
-				Mission:      "1. Peningkatan kompetensi IoT dan energi terbarukan.\n2. Kolaborasi riset bersama industri.",
-				WorkPrograms: "Electro Hackathon 2026, IoT Boot Camp, HME Care",
-				ImageURL:     "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=500&auto=format&fit=crop&q=80",
-			},
-			// HMJ Elektro Calon 2
-			{
-				ID:           uuid.New().String(),
-				ChairID:      chairMap["Ketua Himpunan Mahasiswa Jurusan Elektro"],
-				BallotNumber: 2,
-				LeaderName:   "Anisa Putri",
-				Vision:       "Mewujudkan keluarga besar Teknik Elektro yang solid, berprestasi, dan humanis.",
-				Mission:      "1. Penguatan kebersamaan antar angkatan.\n2. Pelatihan sertifikasi kelistrikan dan instrumentasi.",
-				WorkPrograms: "Electro Mentorship, Sertifikasi K3 Listrik, Expo Inovasi Elektro",
-				ImageURL:     "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500&auto=format&fit=crop&q=80",
-			},
-			// HMJ TIK Calon 1
-			{
-				ID:           uuid.New().String(),
-				ChairID:      chairMap["Ketua Himpunan Mahasiswa Jurusan TIK"],
-				BallotNumber: 1,
-				LeaderName:   "Alifian Firdaus",
-				Vision:       "Himpunan TIK sebagai episentrum teknologi, riset open-source, dan inovasi kecerdasan buatan.",
-				Mission:      "1. Inkubasi startup mahasiswa.\n2. Tech competition mentorship.",
-				WorkPrograms: "CodeFest 2026, AI Study Club, Open Source Weekend",
-				ImageURL:     "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=500&auto=format&fit=crop&q=80",
-			},
+		// Paslon contoh: kursi tampil-saja diberi 2 paslon, kursi yang dipilih 1 paslon
+		// sehingga kotak kosong dibuat otomatis oleh EnsureBlankCandidates.
+		candidates := []domain.CandidateGroup{}
+		for _, chair := range allChairs {
+			paslonCount := 1
+			if !chair.IsVotable {
+				paslonCount = 2
+			}
+			for n := 1; n <= paslonCount; n++ {
+				candidates = append(candidates, domain.CandidateGroup{
+					ID:           uuid.New().String(),
+					ChairID:      chair.ID,
+					BallotNumber: n,
+					LeaderName:   fmt.Sprintf("Paslon %d - %s", n, chair.Name),
+					Vision:       "Visi contoh data development.",
+					Mission:      "Misi contoh data development.",
+				})
+			}
 		}
 
 		for _, cand := range candidates {
@@ -283,5 +224,44 @@ func SeedInitialData(db *gorm.DB, cfg *config.Config) {
 				}
 			}
 		}
+	}
+}
+
+// EnsureBlankCandidates menambahkan kandidat "Kotak Kosong" (nomor urut 0) pada
+// setiap kursi yang dipilih tetapi hanya punya satu paslon. Aman dijalankan
+// berulang (idempoten) dan dipanggil di semua environment, termasuk production.
+func EnsureBlankCandidates(db *gorm.DB) {
+	var chairs []domain.Chair
+	if err := db.Preload("Candidates").
+		Where("is_active = ? AND is_votable = ?", true, true).
+		Find(&chairs).Error; err != nil {
+		log.Printf("WARNING: Failed to load chairs for kotak kosong: %v", err)
+		return
+	}
+
+	for _, chair := range chairs {
+		realCandidates := 0
+		hasBlank := false
+		for _, cand := range chair.Candidates {
+			if cand.BallotNumber == 0 {
+				hasBlank = true
+				continue
+			}
+			realCandidates++
+		}
+		if realCandidates != 1 || hasBlank {
+			continue
+		}
+		blank := domain.CandidateGroup{
+			ID:           uuid.New().String(),
+			ChairID:      chair.ID,
+			BallotNumber: 0,
+			LeaderName:   "Kotak Kosong",
+		}
+		if err := db.Create(&blank).Error; err != nil {
+			log.Printf("WARNING: Failed to create kotak kosong for chair %d: %v", chair.ID, err)
+			continue
+		}
+		log.Printf("Kotak kosong ditambahkan otomatis untuk kursi %q (id %d)", chair.Name, chair.ID)
 	}
 }

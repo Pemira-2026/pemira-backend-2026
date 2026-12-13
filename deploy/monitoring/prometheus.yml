@@ -12,6 +12,7 @@ scrape_configs:
     metrics_path: /metrics
     scheme: http
     authorization:
+      type: Bearer
       # Create this file on the monitoring host; it must match METRICS_TOKEN.
       credentials_file: /etc/prometheus/pemira_metrics_token
     static_configs:

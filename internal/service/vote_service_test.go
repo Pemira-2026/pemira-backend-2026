@@ -59,6 +59,7 @@ func setupTestVoteService(t *testing.T) (*gorm.DB, VoteService, *domain.Voter, *
 		Scope:        "ALL",
 		MaxSelection: 1,
 		IsActive:     true,
+		IsVotable:    true,
 	}
 	db.Create(&chair)
 
@@ -227,7 +228,7 @@ func TestSubmitVoteTurnstileRequiredWhenEnabled(t *testing.T) {
 		IsEmergencyPaused: false,
 	})
 
-	chair := domain.Chair{Name: "BEM", Scope: "ALL", MaxSelection: 1, IsActive: true}
+	chair := domain.Chair{Name: "BEM", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: true}
 	db.Create(&chair)
 	cand := domain.CandidateGroup{ID: uuid.New().String(), ChairID: chair.ID, BallotNumber: 1, LeaderName: "Leader"}
 	db.Create(&cand)
@@ -314,7 +315,7 @@ func setupConcurrentVoteService(t *testing.T) (*gorm.DB, VoteService, *domain.Vo
 		StartTime: now.Add(-1 * time.Hour),
 		EndTime:   now.Add(1 * time.Hour),
 	})
-	chair := domain.Chair{Name: "Chair BEM", Scope: "ALL", MaxSelection: 1, IsActive: true}
+	chair := domain.Chair{Name: "Chair BEM", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: true}
 	db.Create(&chair)
 	cand := domain.CandidateGroup{ID: uuid.New().String(), ChairID: chair.ID, BallotNumber: 1, LeaderName: "Leader"}
 	db.Create(&cand)
@@ -455,7 +456,7 @@ func setupVoteServiceWithTurnstile(t *testing.T, verifyURL string, timeout time.
 		StartTime: now.Add(-1 * time.Hour),
 		EndTime:   now.Add(1 * time.Hour),
 	})
-	chair := domain.Chair{Name: "Chair BEM", Scope: "ALL", MaxSelection: 1, IsActive: true}
+	chair := domain.Chair{Name: "Chair BEM", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: true}
 	db.Create(&chair)
 	cand := domain.CandidateGroup{ID: uuid.New().String(), ChairID: chair.ID, BallotNumber: 1, LeaderName: "Leader"}
 	db.Create(&cand)

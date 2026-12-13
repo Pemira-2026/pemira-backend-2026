@@ -39,6 +39,9 @@ func main() {
 	// 4. Inisialisasi Data Awal (HANYA dijalankan pada environment development)
 	database.SeedInitialData(db, cfg)
 
+	// 4b. Kursi tanpa lawan otomatis mendapat pilihan "Kotak Kosong" (semua environment)
+	database.EnsureBlankCandidates(db)
+
 	// 5. Hubungkan ke Redis (Distributed Lock & Session Cache)
 	redisRequired := cfg.ServerEnv == "production" || cfg.RedisRequired
 	redisService, err := redis.NewRedisService(cfg.RedisHost, cfg.RedisPort, cfg.RedisPassword, cfg.RedisDB, redisRequired)

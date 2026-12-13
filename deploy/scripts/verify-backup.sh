@@ -7,6 +7,10 @@
 # list the archive, and required election tables are present in the TOC.
 # Set VERIFY_RESTORE_DB to an empty scratch database name to also perform a
 # full restore (requires DATABASE_URL/admin PG* access).
+#
+# The production host has no PostgreSQL client packages installed, so the
+# archive listing falls back to `docker exec ... pg_restore` inside the
+# postgres container (override the name with POSTGRES_CONTAINER).
 # =============================================================================
 set -euo pipefail
 
@@ -14,9 +18,18 @@ BACKUP_FILE="${1:-}"
 [ -n "$BACKUP_FILE" ] || { echo "usage: $0 <backup-file>"; exit 2; }
 [ -f "$BACKUP_FILE" ] || { echo "ERROR: not found: $BACKUP_FILE"; exit 2; }
 
+POSTGRES_CONTAINER="${POSTGRES_CONTAINER:-pemira_postgres}"
+
 WORK_FILE="$BACKUP_FILE"
 TMP_DECRYPT=""
-cleanup() { [ -n "$TMP_DECRYPT" ] && rm -f "$TMP_DECRYPT"; }
+TOC=""
+# Must always return 0: an EXIT trap that ends on a failed test rewrites the
+# script's exit status, which would report a good backup as a failed check.
+cleanup() {
+  [ -n "$TMP_DECRYPT" ] && rm -f "$TMP_DECRYPT"
+  [ -n "$TOC" ] && rm -f "$TOC"
+  return 0
+}
 trap cleanup EXIT
 
 case "$BACKUP_FILE" in
@@ -43,9 +56,17 @@ if [ -f "$SIDECAR" ]; then
   echo "PASS: checksum"
 fi
 
+# pg_restore on the host if available, otherwise inside the postgres container.
+toc_list() { # $1 = output file
+  if command -v pg_restore >/dev/null 2>&1; then
+    pg_restore --list "$WORK_FILE" > "$1" 2>/dev/null
+  else
+    docker exec -i "$POSTGRES_CONTAINER" pg_restore --list < "$WORK_FILE" > "$1" 2>/dev/null
+  fi
+}
+
 TOC="$(mktemp)"
-trap 'cleanup; rm -f "$TOC"' EXIT
-pg_restore --list "$WORK_FILE" > "$TOC" 2>/dev/null || { echo "FAIL: unreadable archive"; exit 1; }
+toc_list "$TOC" || { echo "FAIL: unreadable archive"; exit 1; }
 echo "PASS: archive readable"
 
 for table in voters chairs candidate_groups ballots receipt_commitments election_configs audit_logs admin_users; do

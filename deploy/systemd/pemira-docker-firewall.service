@@ -1,0 +1,13 @@
+[Unit]
+Description=PEMIRA 2026 DOCKER-USER ingress filter (Cloudflare-only 80/443)
+Documentation=file:///opt/pemira/pemira-backend/deploy/DEPLOYMENT_RUNBOOK.md
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pemira-docker-firewall.sh
+
+[Install]
+WantedBy=multi-user.target

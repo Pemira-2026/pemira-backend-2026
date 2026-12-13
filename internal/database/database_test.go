@@ -155,3 +155,63 @@ func TestDatabaseConnectFailureHandling(t *testing.T) {
 		t.Errorf("expected db to be nil on connection failure, got %v", db)
 	}
 }
+
+func TestEnsureBlankCandidates(t *testing.T) {
+	cfg := &config.Config{
+		ServerEnv:         "development",
+		DBDriver:          "sqlite",
+		DBName:            ":memory:",
+		DBMaxOpenConns:    10,
+		DBMaxIdleConns:    5,
+		DBConnMaxLifetime: 5 * time.Minute,
+		DBAutoMigrate:     true,
+		SeedDevData:       false,
+	}
+	db, err := Connect(cfg)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	sqlDB, _ := db.DB()
+	defer sqlDB.Close()
+	if err := RunMigrations(db, cfg); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	solo := domain.Chair{ID: 1, Name: "Kahim Tunggal", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: true}
+	normal := domain.Chair{ID: 2, Name: "Kahim Dua Paslon", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: true}
+	display := domain.Chair{ID: 3, Name: "BEM", Scope: "ALL", MaxSelection: 1, IsActive: true, IsVotable: false}
+	if err := db.Create(&[]domain.Chair{solo, normal, display}).Error; err != nil {
+		t.Fatalf("seed chairs: %v", err)
+	}
+	cands := []domain.CandidateGroup{
+		{ID: "c1", ChairID: 1, BallotNumber: 1, LeaderName: "Paslon Tunggal"},
+		{ID: "c2", ChairID: 2, BallotNumber: 1, LeaderName: "Paslon A"},
+		{ID: "c3", ChairID: 2, BallotNumber: 2, LeaderName: "Paslon B"},
+		{ID: "c4", ChairID: 3, BallotNumber: 1, LeaderName: "Paslon BEM"},
+	}
+	if err := db.Create(&cands).Error; err != nil {
+		t.Fatalf("seed candidates: %v", err)
+	}
+
+	EnsureBlankCandidates(db)
+	EnsureBlankCandidates(db) // idempoten
+
+	var blanks []domain.CandidateGroup
+	db.Where("chair_id = ? AND ballot_number = 0", solo.ID).Find(&blanks)
+	if len(blanks) != 1 {
+		t.Fatalf("expected exactly 1 kotak kosong for single-candidate chair, got %d", len(blanks))
+	}
+	if blanks[0].LeaderName != "Kotak Kosong" {
+		t.Errorf("expected kotak kosong name, got %q", blanks[0].LeaderName)
+	}
+
+	var count int64
+	db.Model(&domain.CandidateGroup{}).Where("chair_id = ? AND ballot_number = 0", normal.ID).Count(&count)
+	if count != 0 {
+		t.Errorf("chair with 2 paslon must not get kotak kosong, got %d", count)
+	}
+	db.Model(&domain.CandidateGroup{}).Where("chair_id = ? AND ballot_number = 0", display.ID).Count(&count)
+	if count != 0 {
+		t.Errorf("display-only chair must not get kotak kosong, got %d", count)
+	}
+}

@@ -40,7 +40,7 @@ func (h *CandidateHandler) GetBoothCandidates(c *gin.Context) {
 		return
 	}
 
-	cacheKey := fmt.Sprintf("cache:booth:chairs:%s", voter.Major)
+	cacheKey := fmt.Sprintf("cache:booth:chairs:%s|%s", voter.Major, voter.Faculty)
 	if h.redisService != nil && h.redisService.IsAvailable() {
 		val, err := h.redisService.Get(c.Request.Context(), cacheKey)
 		if err == nil && val != "" {
@@ -52,7 +52,7 @@ func (h *CandidateHandler) GetBoothCandidates(c *gin.Context) {
 		}
 	}
 
-	chairs, err := h.chairRepo.FindEligibleForMajor(voter.Major)
+	chairs, err := h.chairRepo.FindEligibleForMajor(voter.Major, voter.Faculty)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data kandidat: " + err.Error()})
 		return

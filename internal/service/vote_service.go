@@ -113,7 +113,7 @@ func (s *voteService) SubmitVote(ctx context.Context, voterID string, req domain
 	}
 
 	// 5. Validasi Kursi & Kandidat (In-Memory Lookup untuk Menghapus N+1 Query)
-	eligibleChairs, err := s.getEligibleChairsCached(ctx, voter.Major)
+	eligibleChairs, err := s.getEligibleChairsCached(ctx, voter.Major, voter.Faculty)
 	if err != nil {
 		return nil, fmt.Errorf("gagal memvalidasi hak kursi: %w", err)
 	}
@@ -125,6 +125,10 @@ func (s *voteService) SubmitVote(ctx context.Context, voterID string, req domain
 	chairMaxSelection := make(map[uint]int)
 	validCandidateChair := make(map[string]uint)
 	for _, chair := range eligibleChairs {
+		// Kursi tampil-saja (tanpa surat suara) tidak boleh menerima pilihan.
+		if !chair.IsVotable {
+			continue
+		}
 		maxSel := chair.MaxSelection
 		if maxSel <= 0 {
 			maxSel = 1
@@ -257,8 +261,8 @@ func (s *voteService) getElectionConfigCached(ctx context.Context) (*domain.Elec
 	return cfg, nil
 }
 
-func (s *voteService) getEligibleChairsCached(ctx context.Context, major string) ([]domain.Chair, error) {
-	cacheKey := fmt.Sprintf("cache:eligible_chairs:%s", major)
+func (s *voteService) getEligibleChairsCached(ctx context.Context, major, faculty string) ([]domain.Chair, error) {
+	cacheKey := fmt.Sprintf("cache:eligible_chairs:%s|%s", major, faculty)
 	if s.redisService != nil && s.redisService.IsAvailable() {
 		val, err := s.redisService.Get(ctx, cacheKey)
 		if err == nil && val != "" {
@@ -269,7 +273,7 @@ func (s *voteService) getEligibleChairsCached(ctx context.Context, major string)
 		}
 	}
 
-	chairs, err := s.chairRepo.FindEligibleForMajor(major)
+	chairs, err := s.chairRepo.FindEligibleForMajor(major, faculty)
 	if err != nil {
 		return nil, err
 	}
