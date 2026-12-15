@@ -116,11 +116,20 @@ func (h *AuthHandler) GoogleCallback(c *gin.Context) {
 		}
 	}
 
-	// Cek apakah mahasiswa terdaftar di DPT
+	// Cek apakah mahasiswa terdaftar di DPT. Mode deploy (VOTER_AUTO_REGISTER=true,
+	// default): email kampus terverifikasi langsung didaftarkan saat login pertama
+	// agar hitungan DPT & partisipasi real-time mengikuti login nyata @stu.pnj.ac.id.
+	// Set VOTER_AUTO_REGISTER=false untuk mengembalikan mode DPT tertutup
+	// (email di luar DPT dialihkan ke halaman not-registered).
 	voter, err := h.voterRepo.FindByEmail(normalizedEmail)
 	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, fmt.Sprintf("%s/not-registered", h.cfg.VoterFrontendURL))
-		return
+		if h.cfg.VoterAutoRegister {
+			voter, err = h.authService.RegisterVoterIfNotExist(normalizedEmail, googleUser.Name)
+		}
+		if err != nil {
+			c.Redirect(http.StatusTemporaryRedirect, fmt.Sprintf("%s/not-registered", h.cfg.VoterFrontendURL))
+			return
+		}
 	}
 
 	jwtToken, err := h.authService.GenerateJWT(voter)
@@ -151,14 +160,30 @@ func (h *AuthHandler) DevMockLogin(c *gin.Context) {
 		return
 	}
 
-	if req.NIM == "" {
-		req.NIM = "13523001"
-	}
 	if req.Name == "" {
 		req.Name = "Mahasiswa Uji Coba"
 	}
 	if req.Major == "" {
 		req.Major = "Teknik Informatika dan Komputer"
+	}
+
+	// Tanpa NIM eksplisit: turunkan identitas dari email kampus agar login
+	// simulasi untuk email berbeda tidak bentrok pada NIM default.
+	if req.NIM == "" {
+		voter, err := h.authService.RegisterVoterIfNotExist(req.Email, req.Name)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		jwtToken, err := h.authService.GenerateJWT(voter)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"token": jwtToken, "voter": voter})
+		return
 	}
 
 	voter, err := h.authService.CreateMockVoterIfNotExist(req.Email, req.NIM, req.Name, req.Major)

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 type JWTClaims struct {
@@ -36,6 +37,7 @@ type AuthService interface {
 	ValidateJWT(tokenStr string) (*JWTClaims, error)
 	GetVoterByEmail(email string) (*domain.Voter, error)
 	CreateMockVoterIfNotExist(email, nim, name, major string) (*domain.Voter, error)
+	RegisterVoterIfNotExist(email, name string) (*domain.Voter, error)
 }
 
 type authService struct {
@@ -218,4 +220,117 @@ func (s *authService) CreateMockVoterIfNotExist(email, nim, name, major string) 
 		return nil, err
 	}
 	return &newVoter, nil
+}
+
+// RegisterVoterIfNotExist mendaftarkan email kampus terverifikasi ke DPT saat
+// login pertama. Mode deploy: total DPT & partisipasi real-time mengikuti
+// login nyata @stu.pnj.ac.id. Aman terhadap duplikat: jika email/NIM sudah
+// ada (termasuk race dua login paralel), baris existing dikembalikan.
+// Tidak mengirim email notifikasi agar login massal hari-H tidak memicu
+// banjir SMTP.
+func (s *authService) RegisterVoterIfNotExist(email, name string) (*domain.Voter, error) {
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	if normalized == "" {
+		return nil, errors.New("email kampus wajib diisi")
+	}
+
+	if existing, err := s.voterRepo.FindByEmail(normalized); err == nil && existing != nil {
+		return existing, nil
+	}
+
+	trimmedName := strings.TrimSpace(name)
+	if trimmedName == "" {
+		trimmedName = normalized
+	}
+
+	faculty := "Teknik"
+	major := "Teknik Informatika dan Komputer"
+	if s.cfg != nil {
+		if s.cfg.VoterAutoRegisterFaculty != "" {
+			faculty = s.cfg.VoterAutoRegisterFaculty
+		}
+		if s.cfg.VoterAutoRegisterMajor != "" {
+			major = s.cfg.VoterAutoRegisterMajor
+		}
+	}
+
+	for attempt := 1; attempt <= 5; attempt++ {
+		nim := deriveNIMFromEmail(normalized, attempt)
+
+		// NIM sudah dipakai email lain → coba varian sufiks.
+		if existing, _ := s.voterRepo.FindByNIM(nim); existing != nil {
+			continue
+		}
+
+		voter := &domain.Voter{
+			ID:           uuid.New().String(),
+			NIM:          nim,
+			FullName:     trimmedName,
+			Email:        normalized,
+			Faculty:      faculty,
+			Major:        major,
+			Generation:   deriveGenerationFromNIM(nim),
+			Role:         "voter",
+			HasVoted:     false,
+			NotifyStatus: "pending",
+			CreatedAt:    time.Now(),
+			UpdatedAt:    time.Now(),
+		}
+
+		if err := s.voterRepo.Create(voter); err == nil {
+			return voter, nil
+		}
+
+		// Race: email sudah dibuat oleh login paralel → pakai baris tersebut.
+		if existing, err := s.voterRepo.FindByEmail(normalized); err == nil && existing != nil {
+			return existing, nil
+		}
+	}
+
+	return nil, fmt.Errorf("gagal mendaftarkan pemilih %s ke DPT", normalized)
+}
+
+// deriveNIMFromEmail menurunkan NIM dari bagian lokal email kampus:
+// 13523001@stu.pnj.ac.id → "13523001"; format nama → slug alfanumerik.
+// attempt > 1 menambahkan sufiks angka untuk menghindari bentrok NIM.
+func deriveNIMFromEmail(email string, attempt int) string {
+	local := strings.ToLower(strings.TrimSpace(strings.SplitN(email, "@", 2)[0]))
+
+	var b strings.Builder
+	lastDash := false
+	for _, r := range local {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			lastDash = false
+		} else if !lastDash && b.Len() > 0 {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+
+	nim := strings.Trim(b.String(), "-")
+	if nim == "" {
+		nim = "stu"
+	}
+	if len(nim) > 20 {
+		nim = nim[:20]
+	}
+	if attempt > 1 {
+		nim = fmt.Sprintf("%s-%d", nim, attempt)
+	}
+	return nim
+}
+
+// deriveGenerationFromNIM memperlakukan 2 digit awal NIM sebagai angkatan
+// (13523001 → 2013). Jika tidak masuk akal, pakai tahun berjalan.
+func deriveGenerationFromNIM(nim string) int {
+	if len(nim) >= 2 {
+		if p, err := strconv.Atoi(nim[:2]); err == nil {
+			gen := 2000 + p
+			if gen >= 2010 && gen <= time.Now().Year()+1 {
+				return gen
+			}
+		}
+	}
+	return time.Now().Year()
 }

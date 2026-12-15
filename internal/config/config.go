@@ -57,6 +57,15 @@ type Config struct {
 	GoogleRedirectURL  string
 	CampusEmailDomain  string
 
+	// Voter auto-registration (mode deploy siang ini): setiap email kampus
+	// terverifikasi otomatis didaftarkan ke DPT saat login pertama, sehingga
+	// hitungan DPT dan partisipasi real-time mengikuti login nyata.
+	// Set VOTER_AUTO_REGISTER=false untuk kembalikan mode DPT tertutup
+	// (email di luar DPT dialihkan ke /not-registered).
+	VoterAutoRegister        bool
+	VoterAutoRegisterFaculty string
+	VoterAutoRegisterMajor   string
+
 	// Email notifications configuration
 	EmailProvider        string // smtp | resend | mock
 	SMTPHost             string
@@ -147,49 +156,53 @@ func LoadConfig() (*Config, error) {
 	redisRequired := getEnvBool("REDIS_REQUIRED", isProd)
 
 	cfg := &Config{
-		ServerPort:            getEnv("SERVER_PORT", "8080"),
-		ServerEnv:             serverEnv,
-		DBDriver:              getEnv("DB_DRIVER", "postgres"),
-		DatabaseURL:           getEnv("DATABASE_URL", ""),
-		DBHost:                getEnv("DB_HOST", "localhost"),
-		DBPort:                getEnv("DB_PORT", "5432"),
-		DBUser:                getEnv("DB_USER", "postgres"),
-		DBPassword:            getEnv("DB_PASSWORD", ""),
-		DBName:                getEnv("DB_NAME", "pemira_db"),
-		DBSSLMode:             getEnv("DB_SSLMODE", "disable"),
-		DBMaxOpenConns:        maxOpenConns,
-		DBMaxIdleConns:        maxIdleConns,
-		DBConnMaxLifetime:     getEnvDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
-		DBAutoMigrate:         dbAutoMigrate,
-		SeedDevData:           seedDevData,
-		RedisHost:             getEnv("REDIS_HOST", "localhost"),
-		RedisPort:             getEnv("REDIS_PORT", "6379"),
-		RedisPassword:         getEnv("REDIS_PASSWORD", ""),
-		RedisDB:               redisDB,
-		RedisRequired:         redisRequired,
-		JWTSecret:             getEnv("JWT_SECRET", ""),
-		ReceiptSecretKey:      getEnv("RECEIPT_SECRET_KEY", ""),
-		ReceiptSalt:           getEnv("RECEIPT_SALT", ""),
-		GoogleClientID:        getEnv("GOOGLE_CLIENT_ID", ""),
-		GoogleClientSecret:    getEnv("GOOGLE_CLIENT_SECRET", ""),
-		GoogleRedirectURL:     getEnv("GOOGLE_REDIRECT_URL", "http://localhost:8080/api/v1/auth/google/callback"),
-		CampusEmailDomain:     getEnv("CAMPUS_EMAIL_DOMAIN", "stu.pnj.ac.id"),
-		EmailProvider:        strings.ToLower(getEnv("EMAIL_PROVIDER", "smtp")),
-		SMTPHost:             getEnv("SMTP_HOST", ""),
-		SMTPPort:             getEnv("SMTP_PORT", "587"),
-		SMTPUser:             getEnv("SMTP_USER", ""),
-		SMTPPass:             getEnv("SMTP_PASS", ""),
-		ResendAPIKey:         getEnv("RESEND_API_KEY", ""),
-		EmailFrom:            getEnv("EMAIL_FROM", "Panitia Pemira <noreply@pemira.kampus.ac.id>"),
-		EmailRateLimitPerSec: getEnvInt("EMAIL_RATE_LIMIT_PER_SEC", 5),
-		TurnstileSecretKey:    getEnv("TURNSTILE_SECRET_KEY", ""),
-		EnableTurnstileVerify: turnstileVerify,
-		TurnstileVerifyURL:    getEnv("TURNSTILE_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),
-		TurnstileTimeout:      getEnvDuration("TURNSTILE_TIMEOUT", 5*time.Second),
-		KPUMasterSecret:       getEnv("KPU_MASTER_SECRET", ""),
-		BawasluAuditSecret:    getEnv("BAWASLU_AUDIT_SECRET", ""),
-		VoterFrontendURL:      getEnv("VOTER_FRONTEND_URL", "http://localhost:5173"),
-		AdminFrontendURL:      getEnv("ADMIN_FRONTEND_URL", "http://localhost:5174"),
+		ServerPort:         getEnv("SERVER_PORT", "8080"),
+		ServerEnv:          serverEnv,
+		DBDriver:           getEnv("DB_DRIVER", "postgres"),
+		DatabaseURL:        getEnv("DATABASE_URL", ""),
+		DBHost:             getEnv("DB_HOST", "localhost"),
+		DBPort:             getEnv("DB_PORT", "5432"),
+		DBUser:             getEnv("DB_USER", "postgres"),
+		DBPassword:         getEnv("DB_PASSWORD", ""),
+		DBName:             getEnv("DB_NAME", "pemira_db"),
+		DBSSLMode:          getEnv("DB_SSLMODE", "disable"),
+		DBMaxOpenConns:     maxOpenConns,
+		DBMaxIdleConns:     maxIdleConns,
+		DBConnMaxLifetime:  getEnvDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
+		DBAutoMigrate:      dbAutoMigrate,
+		SeedDevData:        seedDevData,
+		RedisHost:          getEnv("REDIS_HOST", "localhost"),
+		RedisPort:          getEnv("REDIS_PORT", "6379"),
+		RedisPassword:      getEnv("REDIS_PASSWORD", ""),
+		RedisDB:            redisDB,
+		RedisRequired:      redisRequired,
+		JWTSecret:          getEnv("JWT_SECRET", ""),
+		ReceiptSecretKey:   getEnv("RECEIPT_SECRET_KEY", ""),
+		ReceiptSalt:        getEnv("RECEIPT_SALT", ""),
+		GoogleClientID:     getEnv("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret: getEnv("GOOGLE_CLIENT_SECRET", ""),
+		GoogleRedirectURL:  getEnv("GOOGLE_REDIRECT_URL", "http://localhost:8080/api/v1/auth/google/callback"),
+		CampusEmailDomain:  getEnv("CAMPUS_EMAIL_DOMAIN", "stu.pnj.ac.id"),
+
+		VoterAutoRegister:        getEnvBool("VOTER_AUTO_REGISTER", true),
+		VoterAutoRegisterFaculty: getEnv("VOTER_AUTO_REGISTER_FACULTY", "Teknik"),
+		VoterAutoRegisterMajor:   getEnv("VOTER_AUTO_REGISTER_MAJOR", "Teknik Informatika dan Komputer"),
+		EmailProvider:            strings.ToLower(getEnv("EMAIL_PROVIDER", "smtp")),
+		SMTPHost:                 getEnv("SMTP_HOST", ""),
+		SMTPPort:                 getEnv("SMTP_PORT", "587"),
+		SMTPUser:                 getEnv("SMTP_USER", ""),
+		SMTPPass:                 getEnv("SMTP_PASS", ""),
+		ResendAPIKey:             getEnv("RESEND_API_KEY", ""),
+		EmailFrom:                getEnv("EMAIL_FROM", "Panitia Pemira <noreply@pemira.kampus.ac.id>"),
+		EmailRateLimitPerSec:     getEnvInt("EMAIL_RATE_LIMIT_PER_SEC", 5),
+		TurnstileSecretKey:       getEnv("TURNSTILE_SECRET_KEY", ""),
+		EnableTurnstileVerify:    turnstileVerify,
+		TurnstileVerifyURL:       getEnv("TURNSTILE_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),
+		TurnstileTimeout:         getEnvDuration("TURNSTILE_TIMEOUT", 5*time.Second),
+		KPUMasterSecret:          getEnv("KPU_MASTER_SECRET", ""),
+		BawasluAuditSecret:       getEnv("BAWASLU_AUDIT_SECRET", ""),
+		VoterFrontendURL:         getEnv("VOTER_FRONTEND_URL", "http://localhost:5173"),
+		AdminFrontendURL:         getEnv("ADMIN_FRONTEND_URL", "http://localhost:5174"),
 
 		TrustedProxies:   splitCSV(getEnv("TRUSTED_PROXIES", "127.0.0.1,::1")),
 		RateLimitEnabled: getEnvBool("RATE_LIMIT_ENABLED", true),
