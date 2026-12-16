@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pemira-backend/pkg/redis"
@@ -26,16 +27,24 @@ type localBucket struct {
 // an in-process limiter so the API still rejects obvious spam.
 type RateLimiter struct {
 	redisService *redis.RedisService
+	enabled      atomic.Bool
 
 	mu     sync.Mutex
 	bucket map[string]*localBucket
 }
 
 func NewRateLimiter(redisService *redis.RedisService) *RateLimiter {
-	return &RateLimiter{
+	rl := &RateLimiter{
 		redisService: redisService,
 		bucket:       make(map[string]*localBucket),
 	}
+	rl.enabled.Store(true)
+	return rl
+}
+
+// SetEnabled toggles rate limiting enforcement (honors RATE_LIMIT_ENABLED).
+func (rl *RateLimiter) SetEnabled(enabled bool) {
+	rl.enabled.Store(enabled)
 }
 
 // Limit applies a per-client-IP rate limit for a named route.
@@ -54,6 +63,11 @@ func (rl *RateLimiter) LimitBy(name string, limit int, window time.Duration, key
 	}
 
 	return func(c *gin.Context) {
+		if !rl.enabled.Load() {
+			c.Next()
+			return
+		}
+
 		identity := keyFn(c)
 		if identity == "" {
 			identity = c.ClientIP()

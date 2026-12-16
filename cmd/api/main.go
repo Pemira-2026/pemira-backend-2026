@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net/http"
 	"pemira-backend/internal/config"
 	"pemira-backend/internal/database"
 	"pemira-backend/internal/handler"
@@ -12,6 +14,7 @@ import (
 	"pemira-backend/internal/service"
 	"pemira-backend/internal/worker"
 	"pemira-backend/pkg/redis"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -86,12 +89,17 @@ func main() {
 	metrics := monitoring.NewMetrics()
 	metricsHandler := handler.NewMetricsHandler(metrics, cfg.MetricsToken)
 	rateLimiter := middleware.NewRateLimiter(redisService)
+	rateLimiter.SetEnabled(cfg.RateLimitEnabled)
+	if !cfg.RateLimitEnabled {
+		log.Println("Warning: Application rate limiting is DISABLED (RATE_LIMIT_ENABLED=false)")
+	}
 
 	// 9. Inisialisasi Router Gin
 	if cfg.ServerEnv == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.Default()
+	r.MaxMultipartMemory = 8 << 20 // 8 MiB
 
 	// Only trust proxy headers from known reverse proxies (Nginx/cloudflared
 	// on localhost by default). This prevents clients from spoofing ClientIP
@@ -119,10 +127,18 @@ func main() {
 		metrics:          metrics,
 	})
 
-	// Jalankan Server
+	// Jalankan Server dengan explicit HTTP timeouts (anti-Slowloris)
 	addr := ":" + cfg.ServerPort
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           r,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	log.Printf("Server listening on http://localhost%s (Env: %s)", addr, cfg.ServerEnv)
-	if err := r.Run(addr); err != nil {
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("Fatal: Server failed to start: %v", err)
 	}
 }

@@ -120,7 +120,7 @@ func LoadConfig() (*Config, error) {
 	// Sensible defaults based on environment
 	isProd := serverEnv == "production"
 
-	maxOpenConns := getEnvInt("DB_MAX_OPEN_CONNS", 100)
+	maxOpenConns := getEnvInt("DB_MAX_OPEN_CONNS", 80)
 	maxIdleConns := getEnvInt("DB_MAX_IDLE_CONNS", 30)
 	redisDB := getEnvInt("REDIS_DB", 0)
 	turnstileVerify := getEnvBool("ENABLE_TURNSTILE_VERIFY", false)

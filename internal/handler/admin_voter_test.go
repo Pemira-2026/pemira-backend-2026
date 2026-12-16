@@ -454,3 +454,22 @@ func TestBatchImportMenolakFormatTidakDidukung(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Contains(t, w.Body.String(), "CSV")
 }
+
+// TestBatchImportVotersRejectsOversizedUpload memastikan unggahan CSV melebihi
+// batas 5 MB ditolak dengan HTTP 413 Request Entity Too Large.
+func TestBatchImportVotersRejectsOversizedUpload(t *testing.T) {
+	env := setupDPTAdminTest(t)
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "oversized.csv")
+	require.NoError(t, err)
+
+	oversizedPayload := bytes.Repeat([]byte("a"), (5<<20)+1024)
+	_, err = part.Write(oversizedPayload)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+
+	w := env.doRequest(t, http.MethodPost, "/api/v1/admin/voters/batch", env.adminToken, body.Bytes(), writer.FormDataContentType())
+	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code, "body: %s", w.Body.String())
+}

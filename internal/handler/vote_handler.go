@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"pemira-backend/internal/domain"
 	"pemira-backend/internal/service"
@@ -53,7 +54,8 @@ func (h *VoteHandler) SubmitVote(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memproses suara: " + err.Error()})
+		log.Printf("[VOTE] SubmitVote failed for voter %s: %v", voterID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memproses suara. Silakan coba lagi."})
 		return
 	}
 
@@ -70,7 +72,8 @@ func (h *VoteHandler) VerifyReceipt(c *gin.Context) {
 
 	valid, err := h.voteService.GetReceiptVerification(receiptCode)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		log.Printf("[VOTE] VerifyReceipt failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memverifikasi tanda terima"})
 		return
 	}
 	if !valid {

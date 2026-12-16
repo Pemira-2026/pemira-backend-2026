@@ -1,0 +1,2 @@
+-- 000004_add_chair_is_votable.sql
+ALTER TABLE chairs ADD COLUMN IF NOT EXISTS is_votable BOOLEAN NOT NULL DEFAULT TRUE;

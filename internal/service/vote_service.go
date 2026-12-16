@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"net/http"
 	"net/url"
@@ -41,6 +42,7 @@ type voteService struct {
 	auditRepo    repository.AuditRepository
 	redisService *redis.RedisService
 	cfg          *config.Config
+	httpClient   *http.Client
 }
 
 func NewVoteService(
@@ -60,6 +62,13 @@ func NewVoteService(
 		auditRepo:    auditRepo,
 		redisService: redisService,
 		cfg:          cfg,
+		httpClient: &http.Client{
+			Transport: &http.Transport{
+				MaxIdleConns:        100,
+				MaxIdleConnsPerHost: 100,
+				IdleConnTimeout:     90 * time.Second,
+			},
+		},
 	}
 }
 
@@ -304,27 +313,36 @@ func (s *voteService) verifyTurnstile(ctx context.Context, token string) error {
 		timeout = 5 * time.Second
 	}
 
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
 	form := url.Values{
 		"secret":   {s.cfg.TurnstileSecretKey},
 		"response": {token},
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, verifyURL, strings.NewReader(form.Encode()))
+	request, err := http.NewRequestWithContext(reqCtx, http.MethodPost, verifyURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return fmt.Errorf("gagal menyiapkan verifikasi turnstile: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	client := &http.Client{Timeout: timeout}
+	client := s.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: timeout}
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return fmt.Errorf("gagal menghubungi cloudflare turnstile: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
+		_ = response.Body.Close()
+	}()
 
 	var result struct {
 		Success bool `json:"success"`
 	}
-	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&result); err != nil {
 		return fmt.Errorf("respons verifikasi turnstile tidak valid: %w", err)
 	}
 	if response.StatusCode != http.StatusOK || !result.Success {

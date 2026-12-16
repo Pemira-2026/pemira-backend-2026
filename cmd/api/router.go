@@ -65,19 +65,19 @@ func setupRouter(r *gin.Engine, deps routerDeps) {
 		// --- 1. Autentikasi Pemilih & SSO Kampus ---
 		authRoutes := v1.Group("/auth")
 		{
-			authRoutes.GET("/google/login", rateLimiter.Limit("auth-google-login", 30, time.Minute), deps.authHandler.GoogleLogin)
-			authRoutes.GET("/google/callback", rateLimiter.Limit("auth-google-callback", 30, time.Minute), deps.authHandler.GoogleCallback)
+			authRoutes.GET("/google/login", rateLimiter.Limit("auth-google-login", 600, time.Minute), deps.authHandler.GoogleLogin)
+			authRoutes.GET("/google/callback", rateLimiter.Limit("auth-google-callback", 600, time.Minute), deps.authHandler.GoogleCallback)
 			if cfg.ServerEnv != "production" {
-				authRoutes.POST("/mock-login", rateLimiter.Limit("auth-mock-login", 10, time.Minute), deps.authHandler.DevMockLogin) // Simulasi akun tanpa OAuth untuk dev
+				authRoutes.POST("/mock-login", rateLimiter.Limit("auth-mock-login", 600, time.Minute), deps.authHandler.DevMockLogin) // Simulasi akun tanpa OAuth untuk dev
 			}
-			authRoutes.GET("/me", rateLimiter.Limit("auth-me", 120, time.Minute), middleware.AuthMiddleware(authService), deps.authHandler.GetMe)
+			authRoutes.GET("/me", middleware.AuthMiddleware(authService), rateLimiter.LimitBy("auth-me", 60, time.Minute, middleware.VoterKey), deps.authHandler.GetMe)
 		}
 
 		// --- 2. Bilik Suara & Informasi Paslon ---
 		boothRoutes := v1.Group("/booth")
 		{
-			boothRoutes.GET("/all-chairs", rateLimiter.Limit("booth-all-chairs", 120, time.Minute), deps.candidateHandler.GetAllChairs)
-			boothRoutes.GET("/candidates", rateLimiter.Limit("booth-candidates", 120, time.Minute), middleware.AuthMiddleware(authService), deps.candidateHandler.GetBoothCandidates)
+			boothRoutes.GET("/all-chairs", rateLimiter.Limit("booth-all-chairs", 1200, time.Minute), deps.candidateHandler.GetAllChairs)
+			boothRoutes.GET("/candidates", middleware.AuthMiddleware(authService), rateLimiter.LimitBy("booth-candidates", 60, time.Minute, middleware.VoterKey), deps.candidateHandler.GetBoothCandidates)
 		}
 
 		// --- 3. Transaksi Surat Suara (Zero-Linkability) ---
@@ -88,7 +88,7 @@ func setupRouter(r *gin.Engine, deps routerDeps) {
 				rateLimiter.LimitBy("vote-submit", 10, time.Minute, middleware.VoterKey),
 				deps.voteHandler.SubmitVote,
 			)
-			voteRoutes.GET("/receipt/:code", rateLimiter.Limit("vote-receipt", 60, time.Minute), deps.voteHandler.VerifyReceipt)
+			voteRoutes.GET("/receipt/:code", rateLimiter.Limit("vote-receipt", 600, time.Minute), deps.voteHandler.VerifyReceipt)
 		}
 
 		// --- 4. Panel Admin & Rekapitulasi (KPU / Bawaslu / Saksi) ---

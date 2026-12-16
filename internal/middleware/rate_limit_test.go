@@ -65,3 +65,24 @@ func TestRateLimiterSeparatesClients(t *testing.T) {
 		t.Fatalf("expected independent clients to be allowed, got %d and %d", w1.Code, w2.Code)
 	}
 }
+
+func TestRateLimiterDisabledBypassesLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rl := NewRateLimiter(&redis.RedisService{Client: nil})
+	rl.SetEnabled(false)
+
+	r := gin.New()
+	r.GET("/limited", rl.Limit("test-disabled", 1, time.Minute), func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	})
+
+	for i := 1; i <= 5; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/limited", nil)
+		req.RemoteAddr = "203.0.113.10:12345"
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("request %d should bypass rate limit when disabled, got %d", i, w.Code)
+		}
+	}
+}

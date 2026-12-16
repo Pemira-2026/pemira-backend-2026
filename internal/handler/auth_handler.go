@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"pemira-backend/internal/config"
 	"pemira-backend/internal/domain"
 	"pemira-backend/internal/repository"
 	"pemira-backend/internal/service"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/oauth2"
@@ -23,6 +25,8 @@ type AuthHandler struct {
 	chairRepo   repository.ChairRepository
 	oauthConfig *oauth2.Config
 	cfg         *config.Config
+	httpClient  *http.Client
+	userInfoURL string
 }
 
 func NewAuthHandler(
@@ -45,6 +49,15 @@ func NewAuthHandler(
 		chairRepo:   chairRepo,
 		oauthConfig: oauthConfig,
 		cfg:         cfg,
+		httpClient: &http.Client{
+			Timeout: 10 * time.Second,
+			Transport: &http.Transport{
+				MaxIdleConns:        100,
+				MaxIdleConnsPerHost: 100,
+				IdleConnTimeout:     90 * time.Second,
+			},
+		},
+		userInfoURL: "https://www.googleapis.com/oauth2/v2/userinfo",
 	}
 }
 
@@ -70,21 +83,39 @@ func (h *AuthHandler) GoogleCallback(c *gin.Context) {
 	}
 
 	code := c.Query("code")
-	token, err := h.oauthConfig.Exchange(context.Background(), code)
+	oauthCtx := context.WithValue(c.Request.Context(), oauth2.HTTPClient, h.httpClient)
+	token, err := h.oauthConfig.Exchange(oauthCtx, code)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to exchange auth token: " + err.Error()})
+		log.Printf("[AUTH] Google OAuth token exchange failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to exchange auth token"})
 		return
 	}
 
-	resp, err := http.Get("https://www.googleapis.com/oauth2/v2/userinfo?access_token=" + token.AccessToken)
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, h.userInfoURL, nil)
 	if err != nil {
+		log.Printf("[AUTH] Failed to build Google userinfo request: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user profile from Google"})
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+
+	resp, err := h.httpClient.Do(req)
+	if err != nil {
+		log.Printf("[AUTH] Failed to fetch user profile from Google: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user profile from Google"})
 		return
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		log.Printf("[AUTH] Google userinfo returned unexpected status: %d", resp.StatusCode)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "Failed to fetch user profile from Google"})
+		return
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
+		log.Printf("[AUTH] Failed to read Google profile response: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read Google profile response"})
 		return
 	}
@@ -164,7 +195,8 @@ func (h *AuthHandler) DevMockLogin(c *gin.Context) {
 
 	voter, err := h.authService.CreateMockVoterIfNotExist(req.Email, req.NIM, req.Name, req.Major)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		log.Printf("[AUTH] DevMockLogin failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create mock voter"})
 		return
 	}
 

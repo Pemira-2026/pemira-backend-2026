@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"pemira-backend/internal/domain"
 	"pemira-backend/internal/repository"
@@ -54,7 +55,8 @@ func (h *CandidateHandler) GetBoothCandidates(c *gin.Context) {
 
 	chairs, err := h.chairRepo.FindEligibleForMajor(voter.Major, voter.Faculty)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data kandidat: " + err.Error()})
+		log.Printf("[BOOTH] FindEligibleForMajor failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data kandidat"})
 		return
 	}
 
@@ -83,7 +85,8 @@ func (h *CandidateHandler) GetAllChairs(c *gin.Context) {
 
 	chairs, err := h.chairRepo.FindAllActive()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data kursi: " + err.Error()})
+		log.Printf("[BOOTH] FindAllActive failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data kursi"})
 		return
 	}
 

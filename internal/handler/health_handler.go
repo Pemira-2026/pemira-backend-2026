@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"pemira-backend/internal/config"
 	"pemira-backend/pkg/redis"
@@ -53,16 +54,21 @@ func (h *HealthHandler) CheckHealth(c *gin.Context) {
 
 	startDB := time.Now()
 	sqlDB, err := h.db.DB()
-	if err != nil || sqlDB.PingContext(ctxDB) != nil {
+	if err != nil {
 		dbHealthy = false
 		allHealthy = false
-		errMsg := "database connection failed"
-		if err != nil {
-			errMsg = err.Error()
-		}
+		log.Printf("[HEALTH] database handle check failed: %v", err)
 		checks["database"] = ComponentHealth{
 			Status:  "down",
-			Message: errMsg,
+			Message: "database connection failed",
+		}
+	} else if pingErr := sqlDB.PingContext(ctxDB); pingErr != nil {
+		dbHealthy = false
+		allHealthy = false
+		log.Printf("[HEALTH] database ping failed: %v", pingErr)
+		checks["database"] = ComponentHealth{
+			Status:  "down",
+			Message: "database connection failed",
 		}
 	} else {
 		checks["database"] = ComponentHealth{

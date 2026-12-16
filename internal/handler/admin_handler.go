@@ -138,7 +138,8 @@ func (h *AdminHandler) GetTallyResults(c *gin.Context) {
 	// 3. Eksekusi Rekapitulasi Tally
 	results, err := h.ballotRepo.GetTallyResults()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal melakukan tally suara: " + err.Error()})
+		log.Printf("[ADMIN] GetTallyResults failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal melakukan tally suara"})
 		return
 	}
 
@@ -262,7 +263,8 @@ func (h *AdminHandler) UpdateElectionConfig(c *gin.Context) {
 
 	cfg.UpdatedAt = time.Now()
 	if err := h.auditRepo.UpdateElectionConfig(cfg); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan perubahan ElectionConfig: " + err.Error()})
+		log.Printf("[ADMIN] UpdateElectionConfig failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan perubahan ElectionConfig"})
 		return
 	}
 
@@ -336,7 +338,8 @@ func (h *AdminHandler) ListVoters(c *gin.Context) {
 
 	voters, total, err := h.voterService.ListVoters(page, limit, search, status)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		log.Printf("[ADMIN] ListVoters failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil daftar pemilih"})
 		return
 	}
 
@@ -351,7 +354,8 @@ func (h *AdminHandler) ListVoters(c *gin.Context) {
 func (h *AdminHandler) GetDptStats(c *gin.Context) {
 	stats, err := h.voterService.GetStats()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		log.Printf("[ADMIN] GetDptStats failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil statistik DPT"})
 		return
 	}
 	c.JSON(http.StatusOK, stats)
@@ -382,12 +386,28 @@ func (h *AdminHandler) CreateVoter(c *gin.Context) {
 	})
 }
 
+const maxBatchImportBytes int64 = 5 << 20 // 5 MB
+
 func (h *AdminHandler) BatchImportVoters(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBatchImportBytes)
+
 	file, err := c.FormFile("file")
-	if err == nil {
+	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Ukuran file terlalu besar (maksimal 5 MB)"})
+			return
+		}
+	} else {
+		if file.Size > maxBatchImportBytes {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Ukuran file terlalu besar (maksimal 5 MB)"})
+			return
+		}
+
 		f, err := file.Open()
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Gagal membuka file: " + err.Error()})
+			log.Printf("[ADMIN] Gagal membuka file upload DPT: %v", err)
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Gagal membuka file upload"})
 			return
 		}
 		defer f.Close()
@@ -406,7 +426,13 @@ func (h *AdminHandler) BatchImportVoters(c *gin.Context) {
 	var req struct {
 		Voters []service.CreateVoterRequest `json:"voters"`
 	}
-	if err := c.ShouldBindJSON(&req); err == nil && len(req.Voters) > 0 {
+	if err := c.ShouldBindJSON(&req); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Ukuran payload terlalu besar (maksimal 5 MB)"})
+			return
+		}
+	} else if len(req.Voters) > 0 {
 		result, err := h.voterService.BatchImportJSON(req.Voters)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -463,7 +489,8 @@ func (h *AdminHandler) ResendNotification(c *gin.Context) {
 
 func (h *AdminHandler) ResendAllPending(c *gin.Context) {
 	if err := h.voterService.ResendAllPending(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		log.Printf("[ADMIN] ResendAllPending failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menjadwalkan pengiriman ulang antrean"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Batch pengiriman ulang antrean notifikasi telah dimulai"})
